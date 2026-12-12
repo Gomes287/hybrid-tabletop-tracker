@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mellon - ajuste da projeção</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: -apple-system, Helvetica, sans-serif; }
+  canvas { display: block; }
+  #ajuda { position: fixed; left: 50%; bottom: 3%; transform: translateX(-50%);
+    color: #ccc; background: rgba(0,0,0,.75); padding: 6px 12px;
+    border-radius: 6px; font-size: 13px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ajuda">F tela cheia · digite a medida A→B em mm + Enter · G mostra/esconde o vidro · H esconde esta ajuda</div>
+<script>
+// Tela de ajuste do protótipo: foco, centro, esquadro, espelhamento e
+// tamanho da imagem. Medidas do vidro do protótipo:
+const VIDRO_L = 335, VIDRO_A = 157, CASA = 25.4;  // mm
+
+const c = document.getElementById('c'), g = c.getContext('2d');
+// memória da última medida (se o navegador não deixar, segue sem ela)
+const guardar = { ler() { try { return Number(localStorage.getItem('mellonLarguraMm')) || 0; } catch { return 0; } },
+                  salvar(v) { try { localStorage.setItem('mellonLarguraMm', v); } catch {} } };
+let larguraMm = guardar.ler();
+let digitado = '', mostrarVidro = true;
+
+function desenhar() {
+  const W = c.width = innerWidth, H = c.height = innerHeight;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+
+  // grade de quadrados: devem parecer QUADRADOS e iguais no vidro todo
+  const passo = W / 16;
+  g.strokeStyle = '#2f6f8f'; g.lineWidth = 1;
+  for (let x = 0; x <= W; x += passo) linha(x, 0, x, H);
+  for (let y = H / 2 % passo; y <= H; y += passo) linha(0, y, W, y);
+
+  // borda da imagem
+  g.strokeStyle = '#ff3b30'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+
+  // cruz do centro
+  g.strokeStyle = '#fff'; g.lineWidth = 3;
+  linha(W / 2 - 60, H / 2, W / 2 + 60, H / 2);
+  linha(W / 2, H / 2 - 60, W / 2, H / 2 + 60);
+  g.beginPath(); g.arc(W / 2, H / 2, 25, 0, 7); g.stroke();
+
+  // marcas de medida A e B (a 25% e 75% da largura): A→B = metade da largura
+  g.strokeStyle = '#ffd60a'; g.lineWidth = 3;
+  for (const [x, nome] of [[W * .25, 'A'], [W * .75, 'B']]) {
+    linha(x, H / 2 - 90, x, H / 2 + 90);
+    texto(nome, x, H / 2 - 105, 34, '#ffd60a');
+  }
+  linha(W * .25, H / 2 + 70, W * .75, H / 2 + 70);
+
+  // foco: linhas finas e letras pequenas perto do centro
+  for (let k = 0; k < 6; k++) {
+    g.fillStyle = '#fff';
+    g.fillRect(W / 2 - 17 + k * 6, H / 2 + 105, 2, 30);
+  }
+  texto('foco: estas listras devem ficar separadas', W / 2, H / 2 + 150, 12, '#bbb');
+
+  // orientação e espelhamento
+  texto('MELLON 123', W / 2, H * .2, 46, '#fff');
+  texto('Este texto deve ser lido normalmente, de cima da mesa', W / 2, H * .2 + 38, 18, '#bbb');
+  texto('↑ TOPO DA TELA', W / 2, 40, 22, '#34c759');
+  texto('ESQUERDA', 90, H / 2, 20, '#34c759');
+  texto('DIREITA', W - 80, H / 2, 20, '#34c759');
+
+  // contorno do vidro e casas de 1", quando a largura já foi medida
+  if (larguraMm > 0) {
+    const pxMm = W / larguraMm, vl = VIDRO_L * pxMm, va = VIDRO_A * pxMm;
+    const x0 = (W - vl) / 2, y0 = (H - va) / 2;
+    if (mostrarVidro) {
+      g.strokeStyle = '#ff9f0a'; g.lineWidth = 2; g.setLineDash([10, 8]);
+      g.strokeRect(x0, y0, vl, va); g.setLineDash([]);
+      const col = Math.floor(VIDRO_L / CASA), lin = Math.floor(VIDRO_A / CASA);
+      const gx = (W - col * CASA * pxMm) / 2, gy = (H - lin * CASA * pxMm) / 2;
+      g.strokeStyle = 'rgba(255,159,10,.55)'; g.lineWidth = 1;
+      for (let i = 0; i <= col; i++) linha(gx + i * CASA * pxMm, gy, gx + i * CASA * pxMm, gy + lin * CASA * pxMm);
+      for (let j = 0; j <= lin; j++) linha(gx, gy + j * CASA * pxMm, gx + col * CASA * pxMm, gy + j * CASA * pxMm);
+    }
+    texto(`largura da imagem: ${larguraMm.toFixed(0)} mm · ${(W / larguraMm * CASA).toFixed(0)} px por casa · tracejado laranja = vidro 335 × 157 mm`,
+          W / 2, H * .8, 15, '#ff9f0a');
+  } else {
+    texto('Meça de A até B (mm), digite o número e aperte Enter', W / 2, H * .8, 18, '#ffd60a');
+  }
+  if (digitado) texto(`A→B = ${digitado} mm`, W / 2, H * .8 + 30, 22, '#fff');
+}
+
+function linha(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+function texto(t, x, y, tam, cor, alinh = 'center') {
+  g.font = `600 ${tam}px -apple-system, Helvetica, sans-serif`;
+  g.fillStyle = cor; g.textAlign = alinh; g.textBaseline = 'middle'; g.fillText(t, x, y);
+}
+
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (/^[0-9]$/.test(k) || (k === ',' || k === '.')) digitado += k === ',' ? '.' : k;
+  else if (k === 'Backspace') digitado = digitado.slice(0, -1);
+  else if (k === 'Enter' && Number(digitado) > 0) {
+    larguraMm = 2 * Number(digitado);
+    guardar.salvar(larguraMm); digitado = '';
+  }
+  else if (k === 'f' || k === 'F') document.documentElement.requestFullscreen?.();
+  else if (k === 'g' || k === 'G') mostrarVidro = !mostrarVidro;
+  else if (k === 'h' || k === 'H') { const a = document.getElementById('ajuda'); a.hidden = !a.hidden; }
+  desenhar();
+});
+addEventListener('resize', desenhar);
+desenhar();
+</script>
+</body>
+</html>
