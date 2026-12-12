@@ -158,3 +158,13 @@ test('a table bridge with GM permission refuses to drive the projection', () => 
   assert.equal(sockets[0].sent.at(-1).code, 'TABLE_HAS_GM_PERMISSION');
   b.stop();
 });
+
+test('readiness waits for Roll20 loading flags', () => {
+  const { isRoll20Ready } = require('../bridge/roll20-bridge');
+  const { win, page } = fakeWindow();
+  win.is_gm = true;
+  page.isEverythingLoaded = false;
+  assert.equal(isRoll20Ready(win), false);
+  page.isEverythingLoaded = () => true;
+  assert.equal(isRoll20Ready(win), true);
+});

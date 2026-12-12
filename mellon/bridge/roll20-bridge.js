@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.2.1';
+  const VERSION = '1.2.2';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -337,8 +337,11 @@
   function isRoll20Ready(win) {
     const c = win.Campaign;
     const page = c && c.engine && c.engine.page;
-    return Boolean(page && page.attributes && typeof win.is_gm === 'boolean' &&
-      page.thegraphics && Array.isArray(page.thegraphics.models));
+    if (!(page && page.attributes && typeof win.is_gm === 'boolean' &&
+      page.thegraphics && Array.isArray(page.thegraphics.models))) return false;
+    // Same loading indicators used by SPIKE 003/004 readiness.
+    const flag = (name) => (typeof page[name] === 'function' ? page[name]() : page[name]);
+    return flag('fullyLoaded') !== false && flag('isEverythingLoaded') !== false;
   }
 
   // Waits for the Roll20 editor to finish loading, then installs with the
