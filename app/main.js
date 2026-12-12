@@ -16,6 +16,7 @@ app.setName('Mellon');
 migrateSpikeProfile();
 process.env.MELLON_DATA_DIR ||= path.join(app.getPath('userData'), 'mellon-data');
 const { start, buildUserscript } = require('../mellon/server');
+const { pickDisplays, moveToDisplay } = require('./displays.js');
 
 // The spike ran under the default "Electron" profile: copy its logins and
 // campaign once so the user does not have to log in again.
@@ -80,11 +81,10 @@ const roll20Prefs = (partition) => {
 };
 
 // The table display is its own window: it goes fullscreen on the projector.
-function roll20Window({ role, partition, bounds, fullscreen }) {
+function roll20Window({ role, partition, bounds }) {
   const win = new BrowserWindow({
     ...bounds,
     title: role === 'gm' ? 'Mellon — Mestre' : 'Mellon — Mesa',
-    fullscreen: Boolean(fullscreen),
     autoHideMenuBar: true,
     webPreferences: roll20Prefs(partition),
   });
@@ -135,9 +135,8 @@ let layout = null;
 
 function computeLayout() {
   const displays = screen.getAllDisplays();
-  const primary = screen.getPrimaryDisplay();
-  const projector = displays.find((d) => d.id !== primary.id) || null;
-  const wa = primary.workArea;
+  const { gm, projector } = pickDisplays(displays, screen.getPrimaryDisplay());
+  const wa = gm.workArea;
   log('displays', displays.length, projector ? 'projector found' : 'single display');
   const mainHeight = projector ? wa.height : Math.round(wa.height * 0.62);
   return {
@@ -176,8 +175,36 @@ function openMain() {
 }
 
 function openTable() {
-  windows.table = roll20Window({ role: 'table', partition: 'persist:mellon-table', bounds: layout.table, fullscreen: layout.projector });
+  windows.table = roll20Window({ role: 'table', partition: 'persist:mellon-table', bounds: layout.table });
+  placeTable();
   return windows.table;
+}
+
+// Puts the table on the projector, whenever it shows up.
+let placing = false;
+async function placeTable() {
+  if (placing) return;
+  placing = true;
+  try {
+    // Let the main window finish its own full screen animation first.
+    await new Promise((done) => setTimeout(done, 2500));
+    const { projector } = pickDisplays(screen.getAllDisplays(), screen.getPrimaryDisplay());
+    if (projector && alive(windows.table)) {
+      log('table on projector', await moveToDisplay(windows.table, projector, { log }));
+    }
+  } catch (error) {
+    log('table placement failed', error.message);
+  } finally {
+    placing = false;
+  }
+}
+let placeTimer = null;
+function displaysChanged() {
+  clearTimeout(placeTimer);
+  placeTimer = setTimeout(() => {
+    layout = computeLayout();
+    placeTable();
+  }, 1500);
 }
 
 function focusWindow(win) {
@@ -194,7 +221,10 @@ const fromPanel = (event) => (event.senderFrame?.url || '').startsWith(`http://1
 ipcMain.handle('mellon:show', (event, role) => {
   if (!fromPanel(event) || !['gm', 'table'].includes(role)) return false;
   if (role === 'gm') focusWindow(windows.main);
-  else focusWindow(alive(windows.table) ? windows.table : openTable());
+  else {
+    focusWindow(alive(windows.table) ? windows.table : openTable());
+    placeTable();
+  }
   return true;
 });
 ipcMain.handle('mellon:status', (event) => {
@@ -248,6 +278,7 @@ app.whenReady().then(() => {
   layout = computeLayout();
   openMain();
   openTable();
+  for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, displaysChanged);
 });
 
 app.on('window-all-closed', () => app.quit());
