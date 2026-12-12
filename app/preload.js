@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('mellonApp', {
   show: (role) => ipcRenderer.invoke('mellon:show', role),
   status: () => ipcRenderer.invoke('mellon:status'),
   forgetCampaign: () => ipcRenderer.invoke('mellon:forget-campaign'),
+  openSimulator: () => ipcRenderer.invoke('mellon:open-simulator'),
 });
