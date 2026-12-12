@@ -255,7 +255,8 @@ function createHub({ log = console.log } = {}) {
 function start({ port = PORT } = {}) {
   const hub = createHub();
   const files = {
-    '/': [path.join(__dirname, 'simulator', 'index.html'), 'text/html; charset=utf-8'],
+    '/': [path.join(__dirname, 'simulator', 'panel.html'), 'text/html; charset=utf-8'],
+    '/simulator': [path.join(__dirname, 'simulator', 'simulator.html'), 'text/html; charset=utf-8'],
     '/bridge.js': [path.join(__dirname, 'bridge', 'roll20-bridge.js'), 'text/javascript; charset=utf-8'],
   };
   const server = http.createServer((req, res) => {

@@ -117,7 +117,7 @@ function roll20Window({ role, partition, bounds, fullscreen }) {
   return win;
 }
 
-const windows = { panel: null, gm: null, table: null };
+const windows = { panel: null, gm: null, table: null, simulator: null };
 let layout = null;
 
 function computeLayout() {
@@ -125,7 +125,8 @@ function computeLayout() {
   const primary = screen.getPrimaryDisplay();
   const projector = displays.find((d) => d.id !== primary.id) || null;
   const wa = primary.workArea;
-  const panelWidth = Math.max(640, Math.round(wa.width * 0.42));
+  // Narrow side panel: the GM plays in Roll20, the panel only shows what needs attention.
+  const panelWidth = 360;
   const right = { x: wa.x + panelWidth, width: wa.width - panelWidth };
   log('displays', displays.length, projector ? 'projector found' : 'single display');
   return {
@@ -163,6 +164,19 @@ ipcMain.handle('mellon:status', (event) => {
   if (!fromPanel(event)) return null;
   const info = (w) => (w && !w.isDestroyed() ? { open: true, url: w.webContents.getURL() } : { open: false });
   return { gm: info(windows.gm), table: info(windows.table), campaignId: readConfig().campaignId || null, projector: layout.projector };
+});
+ipcMain.handle('mellon:open-simulator', (event) => {
+  if (!fromPanel(event)) return false;
+  let win = windows.simulator;
+  if (!win || win.isDestroyed()) {
+    win = windows.simulator = new BrowserWindow({
+      width: 1180, height: 820, title: 'Mellon — Simulador', autoHideMenuBar: true, backgroundColor: '#14161a',
+      webPreferences: { contextIsolation: true, sandbox: true },
+    });
+    win.loadURL(`http://127.0.0.1:${PORT}/simulator`);
+  }
+  win.show(); win.focus();
+  return true;
 });
 ipcMain.handle('mellon:forget-campaign', (event) => {
   if (!fromPanel(event)) return false;

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mellon</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --panel2:#23272e; --line:#2f343d; --text:#ececec; --dim:#9aa1ad;
+          --ok:#3fb950; --warn:#e3b341; --bad:#f85149; --info:#58a6ff; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:15px/1.45 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; }
+  button, input, select { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
+  button { cursor:pointer; } button:hover { border-color:var(--info); }
+  button.primary { background:var(--info); border-color:var(--info); color:#0b1320; font-weight:600; }
+  button.small { padding:3px 10px; font-size:13px; }
+  button:disabled { opacity:.45; cursor:default; }
+  .dim { color:var(--dim); } .small { font-size:13px; }
+
+  header { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  header .brand { font-weight:700; font-size:17px; flex:1; }
+  .chip { display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:2px 9px; border-radius:20px; border:1px solid var(--line); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--bad); } .dot.ok { background:var(--ok); } .dot.wait { background:var(--warn); }
+
+  .content { flex:1; overflow:auto; padding:14px; }
+  .view { display:none; } .view.on { display:block; }
+  nav { border-top:1px solid var(--line); display:flex; }
+  nav button { flex:1; border:0; border-radius:0; background:transparent; padding:11px 4px; font-size:13px; color:var(--dim); }
+  nav button.on { color:var(--text); box-shadow:inset 0 2px 0 var(--info); }
+
+  .calm { text-align:center; padding:28px 8px 22px; }
+  .calm .big { font-size:22px; font-weight:700; color:var(--ok); }
+  .calm .big.bad { color:var(--bad); } .calm .big.warn { color:var(--warn); }
+  h2 { font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--dim); margin:18px 0 8px; }
+  .item { border-radius:10px; padding:10px 12px; margin-bottom:8px; background:var(--panel); border:1px solid var(--line); }
+  .item.bad { border-color:var(--bad); background:#2c1a1a; } .item.warn { border-color:var(--warn); background:#2c2614; }
+  .item .t { font-weight:600; } .item .d { color:var(--dim); font-size:14px; margin-top:2px; }
+  .item .row { margin-top:8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .cam { display:flex; gap:14px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .pad { display:grid; grid-template-columns:repeat(3,40px); gap:5px; }
+  .pad button { padding:7px 0; }
+
+  .step { display:flex; gap:12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
+  .step.done { border-color:#2b5a35; }
+  .num { flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-weight:700; background:var(--panel2); border:1px solid var(--line); }
+  .step.done .num { background:var(--ok); color:#06210d; border-color:var(--ok); }
+  .step h3 { margin:1px 0 3px; font-size:15px; } .step .body { flex:1; } .step .body .dim { font-size:14px; }
+
+  .mini { display:flex; align-items:center; gap:8px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; margin-bottom:6px; background:var(--panel); }
+  .mini .name { flex:1; min-width:0; } .mini .name b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .status { font-size:12px; font-weight:600; padding:2px 8px; border-radius:10px; white-space:nowrap; }
+  .s-SYNCED { background:#1f4d2a; color:#7ee08f; } .s-PENDING { background:#4d3f12; color:#f2cc60; }
+  .s-OUT_OF_SYNC, .s-TOKEN_MISSING { background:#5a1f1f; color:#ff9a93; } .s-LIFTED, .s-UNKNOWN { background:#33373f; color:#c9ced6; }
+  .bind { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .bind select, .bind input { width:100%; margin-top:6px; }
+  #msg { color:var(--warn); font-size:14px; min-height:1.2em; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Mellon</span>
+  <span class="chip" title="Roll20 do mestre"><span id="dGm" class="dot"></span>Mestre</span>
+  <span class="chip" title="Imagem da mesa"><span id="dTable" class="dot"></span>Mesa</span>
+</header>
+
+<div class="content">
+  <!-- JOGO: só o que precisa de atenção -->
+  <section class="view" id="vGame">
+    <div class="calm" id="calm"></div>
+    <div id="todo"></div>
+    <h2>Câmera da mesa</h2>
+    <div class="cam">
+      <div class="pad">
+        <span></span><button data-pan="0,-1" title="Subir">▲</button><span></span>
+        <button data-pan="-1,0" title="Esquerda">◀</button><button id="restore" title="Corrigir posição">⟲</button><button data-pan="1,0" title="Direita">▶</button>
+        <span></span><button data-pan="0,1" title="Descer">▼</button><span></span>
+      </div>
+      <div class="dim small">Move o mapa projetado na mesa. ⟲ corrige se sair do lugar.</div>
+    </div>
+  </section>
+
+  <!-- MINIATURAS -->
+  <section class="view" id="vMinis">
+    <div class="bind">
+      <div class="t"><b>Vincular miniatura a um token</b></div>
+      <select id="tokSel"></select>
+      <input id="miniId" placeholder="código da miniatura">
+      <div class="row" style="margin-top:8px"><button class="primary" id="bind">Vincular</button></div>
+    </div>
+    <h2>Vinculadas</h2>
+    <div id="minis"></div>
+  </section>
+
+  <!-- PREPARAÇÃO -->
+  <section class="view" id="vSetup">
+    <div class="dim">Cada passo fica verde sozinho.</div>
+    <div class="step" id="st1"><div class="num">1</div><div class="body"><h3>Roll20 do mestre</h3><div class="dim" id="st1t"></div><div class="row" style="margin-top:6px"><button class="small" data-show="gm">Mostrar janela</button></div></div></div>
+    <div class="step" id="st2"><div class="num">2</div><div class="body"><h3>Roll20 da mesa</h3><div class="dim" id="st2t"></div><div class="row" style="margin-top:6px"><button class="small" data-show="table">Mostrar janela</button></div></div></div>
+    <div class="step" id="st3"><div class="num">3</div><div class="body"><h3>Mesa sem visão de mestre</h3><div class="dim" id="st3t"></div></div></div>
+    <div id="forgetBox" class="dim small" style="margin-top:18px">Outra campanha? <button class="small" id="forget">Escolher outra</button></div>
+  </section>
+  <div id="msg"></div>
+</div>
+
+<nav>
+  <button data-view="vGame">Jogo</button>
+  <button data-view="vMinis">Miniaturas</button>
+  <button data-view="vSetup">Preparação</button>
+  <button id="sim">Simulador</button>
+</nav>
+
+<script>
+(() => {
+  const SYNC = { SYNCED: 'Em sincronia', PENDING: 'Enviando…', OUT_OF_SYNC: 'Fora do lugar', LIFTED: 'Na mão', UNKNOWN: 'Fora da mesa', TOKEN_MISSING: 'Token apagado' };
+  const app = window.mellonApp || null;
+  let state = null, appStatus = null, ws = null, view = null, chose = false;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const say = (t) => { $('msg').textContent = t; };
+  const send = (m) => { say(''); if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ui`);
+    ws.onclose = () => { state = null; render(); setTimeout(connect, 1500); };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'STATE') { state = m; render(); }
+      else if (m.type === 'ERROR') say(m.message);
+    };
+  }
+
+  const setupDone = () => Boolean(state && state.bridges.gm === 1 && state.bridges.table > 0 && !state.tableHasGmPermission);
+  function setView(v) {
+    view = v;
+    document.querySelectorAll('.view').forEach((s) => s.classList.toggle('on', s.id === v));
+    document.querySelectorAll('nav [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  }
+
+  // ----- Jogo
+  function problems() {
+    const out = [];
+    if (!state) return [['bad', 'Mellon reconectando…', '', '']];
+    if (state.bridges.gm === 0) out.push(['bad', 'Roll20 do mestre desconectado', 'Os movimentos da mesa não chegam ao Roll20.', 'setup']);
+    if (state.bridges.table === 0) out.push(['warn', 'Imagem da mesa desconectada', 'A projeção não está ligada ao Mellon.', 'setup']);
+    if (state.tableHasGmPermission || state.bridges.gm > 1) out.push(['bad', 'A mesa pode mostrar segredos do mestre', 'Ela está com permissão de mestre.', 'setup']);
+    for (const m of state.miniatures) {
+      const name = esc(m.tokenName || m.id);
+      if (m.reason === 'ROLL20_DIFFERS' && m.roll20) out.push(['warn', `${name} → casa ${m.roll20.gridX}, ${m.roll20.gridY}`, 'O token mudou no Roll20. A mesa está mostrando onde pôr a miniatura.', '']);
+      else if (m.sync === 'TOKEN_MISSING') out.push(['bad', `${name}: token apagado`, 'O token não existe mais no Roll20.', 'unbind:' + m.id]);
+      else if (m.reason === 'OFF_GRID') out.push(['warn', `${name} fora da grade`, 'Encaixe o token numa casa no Roll20.', '']);
+      else if (m.reason === 'INVALID_FOOTPRINT') out.push(['warn', `${name}: tamanho inválido`, 'O token precisa ocupar de 1×1 a 4×4 casas.', '']);
+      else if (m.reason === 'OTHER_PAGE') out.push(['warn', `${name} está em outro mapa`, '', '']);
+    }
+    return out;
+  }
+  function renderGame() {
+    const list = problems();
+    const onTable = state ? state.miniatures.filter((m) => m.physical.state === 'ON_TABLE').length : 0;
+    const mapName = state && state.page ? (state.page.name || 'mapa aberto') : 'sem mapa';
+    if (!list.length) $('calm').innerHTML = `<div class="big">Tudo em ordem</div><div class="dim">${onTable} miniatura${onTable === 1 ? '' : 's'} na mesa · ${esc(mapName)}</div>`;
+    else $('calm').innerHTML = `<div class="big ${list.some((p) => p[0] === 'bad') ? 'bad' : 'warn'}">${list.length === 1 ? '1 pendência' : list.length + ' pendências'}</div><div class="dim">${esc(mapName)}</div>`;
+    $('todo').innerHTML = list.map(([k, t, d, act]) => `<div class="item ${k}"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ''}${
+      act === 'setup' ? '<div class="row"><button class="small" data-go="vSetup">Resolver</button></div>'
+      : act.startsWith('unbind:') ? `<div class="row"><button class="small" data-unbind="${esc(act.slice(7))}">Desvincular</button></div>` : ''}</div>`).join('');
+    document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { chose = true; setView(b.dataset.go); }; });
+    document.querySelectorAll('[data-unbind]').forEach((b) => { b.onclick = () => send({ type: 'UNBIND', miniatureId: b.dataset.unbind }); });
+  }
+
+  // ----- Miniaturas
+  function nextMiniId() {
+    const used = new Set(state.miniatures.map((m) => m.id));
+    for (let i = 1; ; i++) { const id = 'mini-' + String(i).padStart(3, '0'); if (!used.has(id)) return id; }
+  }
+  function renderMinis() {
+    if (!state) return;
+    const sel = $('tokSel'), prev = sel.value; sel.innerHTML = '';
+    const free = state.tokens.filter((t) => !t.boundTo);
+    for (const t of free) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name || 'Token sem nome'; sel.appendChild(o); }
+    if (!free.length) sel.innerHTML = '<option value="">Todos os tokens já estão vinculados</option>';
+    if (prev && free.some((t) => t.id === prev)) sel.value = prev;
+    $('bind').disabled = !free.length;
+    if (document.activeElement !== $('miniId')) $('miniId').value = nextMiniId();
+    $('minis').innerHTML = state.miniatures.length ? '' : '<div class="dim">Nenhuma ainda.</div>';
+    for (const m of state.miniatures) {
+      const el = document.createElement('div'); el.className = 'mini';
+      const where = m.physical.state === 'ON_TABLE' ? `casa ${m.physical.gridX}, ${m.physical.gridY}` : (m.physical.state === 'LIFTED' ? 'na mão' : 'fora da mesa');
+      el.innerHTML = `<div class="name"><b>${esc(m.tokenName || 'Token sem nome')}</b><span class="dim small">${esc(m.id)} · ${where}</span></div><span class="status s-${m.sync}">${SYNC[m.sync] || m.sync}</span><button class="small" title="Desvincular">✕</button>`;
+      el.querySelector('button').onclick = () => send({ type: 'UNBIND', miniatureId: m.id });
+      $('minis').appendChild(el);
+    }
+  }
+
+  // ----- Preparação
+  function roleStep(role) {
+    if (!state) return [false, 'O Mellon está iniciando…'];
+    if (state.bridges[role] > 0) return [true, role === 'gm' ? 'Conectado.' : 'Conectado. Esta janela é a imagem da mesa.'];
+    if (!app) return [false, role === 'gm' ? 'Abra a campanha no Roll20 como mestre.' : 'Abra a campanha como jogador.'];
+    const w = appStatus && appStatus[role];
+    if (!w || !w.open) return [false, 'A janela está fechada.'];
+    const url = w.url || '';
+    if (/app\.roll20\.net\/editor/.test(url)) return [false, 'Carregando o mapa…'];
+    if (/app\.roll20\.net\/campaigns/.test(url)) return [false, 'Escolha a campanha e clique em <b>Launch Game</b>.'];
+    return [false, `Faça login com ${role === 'gm' ? 'sua conta de mestre' : 'a conta da mesa'}. Só na primeira vez.`];
+  }
+  function renderSetup() {
+    const [ok1, t1] = roleStep('gm'), [ok2, t2] = roleStep('table');
+    $('st1').classList.toggle('done', ok1); $('st1t').innerHTML = t1;
+    $('st2').classList.toggle('done', ok2); $('st2t').innerHTML = t2;
+    let ok3 = false, t3 = 'Depende do passo 2.';
+    if (state && ok2) {
+      if (state.tableHasGmPermission) t3 = '<span style="color:var(--bad)">A mesa entrou como mestre.</span> Entre na janela da mesa com a conta da mesa.';
+      else if (state.bridges.gm > 1) t3 = `<span style="color:var(--bad)">${state.bridges.gm} janelas de mestre abertas.</span> Feche o Roll20 do mestre em outros navegadores.`;
+      else { ok3 = true; t3 = 'A mesa só vê o que os jogadores veem.'; }
+    }
+    $('st3').classList.toggle('done', ok3); $('st3t').innerHTML = t3;
+    document.querySelectorAll('[data-show]').forEach((b) => { b.parentElement.style.display = app && !(b.dataset.show === 'gm' ? ok1 : ok2) ? '' : 'none'; });
+    $('forgetBox').style.display = app && appStatus && appStatus.campaignId ? '' : 'none';
+  }
+
+  function render() {
+    const dot = (id, ok) => { $(id).className = 'dot' + (ok ? ' ok' : state ? '' : ' wait'); };
+    dot('dGm', state && state.bridges.gm > 0);
+    dot('dTable', state && state.bridges.table > 0 && !state.tableHasGmPermission);
+    if (!chose) setView(setupDone() ? 'vGame' : 'vSetup');
+    if (chose && view === 'vSetup' && setupDone() && !render.wasDone) setView('vGame');
+    render.wasDone = setupDone();
+    renderGame(); renderMinis(); renderSetup();
+  }
+
+  document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => { chose = true; setView(b.dataset.view); }; });
+  $('sim').onclick = () => (app && app.openSimulator ? app.openSimulator() : window.open('/simulator', 'mellon-sim'));
+  document.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => app && app.show(b.dataset.show); });
+  $('forget').onclick = () => app && app.forgetCampaign();
+  $('bind').onclick = () => { const id = $('miniId').value.trim(), tok = $('tokSel').value; if (id && tok) { send({ type: 'BIND', miniatureId: id, tokenId: tok }); $('miniId').blur(); } };
+  $('restore').onclick = () => send({ type: 'VIEWPORT_RESTORE' });
+  document.querySelectorAll('[data-pan]').forEach((b) => { b.onclick = () => { const [dx, dy] = b.dataset.pan.split(',').map(Number); send({ type: 'VIEWPORT_PAN', dxCells: dx, dyCells: dy }); }; });
+
+  setView('vSetup'); connect();
+  if (app) { const poll = async () => { try { appStatus = await app.status(); } catch { appStatus = null; } render(); }; poll(); setInterval(poll, 1500); }
+})();
+</script>
+</body>
+</html>
