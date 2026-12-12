@@ -107,13 +107,20 @@ ws://127.0.0.1:8765/ui
 - Mandar o mesmo PLACE repetido é seguro: é idempotente e gera zero comandos
   extras. Mesmo assim, aplique debounce na visão: só emita PLACE quando a peça
   estiver parada.
-- **Pendência de interface (sessão de software vai implementar):** hoje
-  `gridX/gridY` são **casas do mapa do Roll20**. A câmera vai enxergar
-  **casas da mesa** (coluna/linha no vidro, 0..12 × 0..5). A conversão
-  mesa→Roll20 depende da posição da câmera da mesa (viewport), que o Mellon
-  conhece. Proposta: o hardware envia
-  `{"type":"PLACE_TABLE","miniatureId":"…","col":3,"row":2}` e o hub converte.
-  **Combine isso com a sessão de software antes de codificar o envio.**
+- **Casas da mesa (implementado em 12/12, bridge 1.5.0):** a câmera enxerga
+  casas do vidro, então envie
+  `{"type":"PLACE_TABLE","miniatureId":"mini-001","col":3,"row":2}`. A casa
+  (0,0) é o **canto superior esquerdo da imagem projetada**. O Mellon alinha
+  a imagem para que cada casa da mesa coincida com uma casa do Roll20 e
+  converte sozinho, mesmo depois de mover a câmera da mesa.
+  - Validado ao vivo: casa (0,0) começou no pixel (0,0) da projeção e casa
+    (12,2) em (1010,168), sendo esperado (1010,168).
+  - Uma casa fora da imagem (ex.: col 13 num vidro de 13 colunas) volta como
+    `ERROR INVALID_TABLE_CELL`.
+  - Sem calibração ou sem a janela da mesa conectada, volta
+    `ERROR NO_TABLE_ORIGIN`.
+  - O tamanho da grade visível (`cols`, `rows`) está no estado do hub:
+    `STATE.calibration.display.origin`.
 - Miniaturas maiores (2×2, 3×3, 4×4): a casa enviada é a **superior
   esquerda**.
 - O hardware nunca fala direto com o Roll20.

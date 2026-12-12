@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -156,6 +156,39 @@
       y: rect.top + (cam._orthoTop - (-pageY - camY)) * sy,
       scale: sx,
     };
+  }
+
+  // Inverse of pageToScreen.
+  function screenToPage(win, x, y) {
+    const engine = win.Campaign.engine;
+    const cam = engine.camera;
+    const ct = engine.cameraTransform.position;
+    const rect = engine.canvas.getBoundingClientRect();
+    const camX = Number(ct.x) + Number((cam._position && cam._position.x) || 0);
+    const camY = Number(ct.y) + Number((cam._position && cam._position.y) || 0);
+    const sx = rect.width / (cam._orthoRight - cam._orthoLeft);
+    const sy = rect.height / (cam._orthoTop - cam._orthoBottom);
+    return { x: (x - rect.left) / sx + camX + cam._orthoLeft, y: (y - rect.top) / sy - cam._orthoTop - camY };
+  }
+
+  // Moves the camera (less than half a cell) so the window's top-left corner
+  // sits exactly on a Roll20 cell corner. Then table cell (col,row) is Roll20
+  // cell (origin.gridX + col, origin.gridY + row).
+  function alignTableGrid(win, effectiveCellSize) {
+    const p0 = screenToPage(win, 0, 0);
+    const gridX = Math.round(p0.x / effectiveCellSize);
+    const gridY = Math.round(p0.y / effectiveCellSize);
+    const dxPage = gridX * effectiveCellSize - p0.x;
+    const dyPage = gridY * effectiveCellSize - p0.y;
+    let moved = false;
+    if (Math.abs(dxPage) > 0.5 || Math.abs(dyPage) > 0.5) {
+      const engine = win.Campaign.engine;
+      const delta = engine.cameraTransform.position.clone();
+      delta.copyFromFloats(dxPage, -dyPage, 0); // world Y is the negated page Y
+      engine.moveCamera(delta);
+      moved = true;
+    }
+    return { gridX, gridY, moved };
   }
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -496,9 +529,15 @@
         if (win.innerWidth !== state.screenWidth || win.innerHeight !== state.screenHeight) {
           state.screenWidth = win.innerWidth; state.screenHeight = win.innerHeight; report = true;
         }
-        let zoom = null;
-        if (state.pxPerCell && state.cellSize) zoom = applyScale(win, state.pxPerCell, state.cellSize);
-        if (report) send({ type: 'TABLE_DISPLAY', zoom, pxPerCell: state.pxPerCell || null, screenWidth: win.innerWidth, screenHeight: win.innerHeight });
+        let zoom = null, origin = null;
+        if (state.pxPerCell && state.cellSize) {
+          zoom = applyScale(win, state.pxPerCell, state.cellSize);
+          const a = alignTableGrid(win, state.cellSize);
+          origin = { gridX: a.gridX, gridY: a.gridY, cols: Math.floor(win.innerWidth / state.pxPerCell), rows: Math.floor(win.innerHeight / state.pxPerCell) };
+          const key = JSON.stringify(origin) + state.pageId;
+          if (key !== state.originKey) { state.originKey = key; report = true; }
+        }
+        if (report) send({ type: 'TABLE_DISPLAY', zoom, origin, pageId: state.pageId, pxPerCell: state.pxPerCell || null, screenWidth: win.innerWidth, screenHeight: win.innerHeight });
         renderRuler(win, state.ruler, state.pxPerCell);
       } catch (e) {
         if (report) sendError(e);
@@ -563,7 +602,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, zoomForCell,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, zoomForCell,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });

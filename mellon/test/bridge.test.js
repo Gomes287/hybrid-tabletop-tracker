@@ -206,3 +206,24 @@ test('zoomForCell converts the wanted on-screen cell size to a Roll20 zoom', () 
   win.Campaign.engine.canvas.width = 3840; // render at 2x device pixels
   assert.equal(zoomForCell(win, 48.768, 70), (48.768 / 70) * 2);
 });
+
+test('screenToPage inverts pageToScreen and alignment snaps the corner to the grid', () => {
+  const { pageToScreen, screenToPage, alignTableGrid } = require('../bridge/roll20-bridge.js');
+  const pos = { x: 2555, y: -1435 };
+  const moves = [];
+  pos.clone = () => ({ copyFromFloats(x, y) { this.x = x; this.y = y; } });
+  const win = { Campaign: { engine: {
+    camera: { _orthoLeft: -500, _orthoRight: 500, _orthoTop: 250, _orthoBottom: -250, _position: { x: 0, y: 0 } },
+    cameraTransform: { position: pos },
+    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 500 }) },
+    moveCamera(d) { moves.push(d); pos.x += d.x; pos.y += d.y; },
+  } } };
+  const p = screenToPage(win, 123, 45);
+  const back = pageToScreen(win, p.x, p.y);
+  assert.ok(Math.abs(back.x - 123) < 1e-9 && Math.abs(back.y - 45) < 1e-9);
+  const a = alignTableGrid(win, 80); // corner at page (2055, 1185) → snaps to (2080, 1200)
+  assert.equal(a.gridX, 26); assert.equal(a.gridY, 15); assert.equal(moves.length, 1);
+  const c = screenToPage(win, 0, 0);
+  assert.ok(Math.abs(c.x - 26 * 80) < 1e-9 && Math.abs(c.y - 15 * 80) < 1e-9);
+  assert.equal(alignTableGrid(win, 80).moved, false);
+});
