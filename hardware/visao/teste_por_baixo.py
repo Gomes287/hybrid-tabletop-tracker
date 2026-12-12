@@ -8,69 +8,78 @@ Só use --espelhar se o próprio app da câmera entregar a imagem espelhada
 (modo "selfie"). Imagem espelhada faz o ArUco errar: numa folha espelhada,
 3 marcadores foram lidos com IDs falsos.
 
-Mostra na tela, para cada marcador: ID e tamanho em pixels (lado médio).
+Mostra na tela, para cada marcador: ID, em quantos % dos últimos 30 quadros
+ele foi lido e o tamanho em pixels (lado médio).
 Abaixo de uns 20 px a leitura fica instável.
 
 Uso:
+  python3 hardware/visao/teste_por_baixo.py iphone   (iPhone ligado ao Mac)
   python3 hardware/visao/teste_por_baixo.py rtsp://IP:8554/live   (iPhone/Lantern)
   python3 hardware/visao/teste_por_baixo.py 0                     (webcam USB)
 Teclas: Q sai, S salva uma foto em hardware/visao/fotos/.
 """
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from camera import Camera
+from leitor import Leitor
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     espelhar = "--espelhar" in sys.argv
     fonte = args[0] if args else "rtsp://192.168.10.107:8554/live"
-    fonte = int(fonte) if fonte.isdigit() else fonte
-
-    cap = cv2.VideoCapture(fonte, cv2.CAP_FFMPEG) if isinstance(fonte, str) \
-        else cv2.VideoCapture(fonte)
-    if not cap.isOpened():
-        raise SystemExit(f"Não abriu a câmera: {fonte}")
-
-    params = cv2.aruco.DetectorParameters()
-    params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-    detector = cv2.aruco.ArucoDetector(
-        cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), params)
+    cap = Camera(fonte)
+    leitor = Leitor()
+    historico = deque(maxlen=30)  # leituras dos últimos quadros
 
     fotos = Path(__file__).resolve().parent / "fotos"
     t0, frames = time.time(), 0
     fps = 0.0
-    print("Rodando. Q sai, S salva foto.")
+    print("Q sai, S salva foto.")
 
+    # janela ajustável: a imagem em pé não cabe na tela do Mac
+    cv2.namedWindow("Mellon - teste por baixo do vidro",
+                    cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     while True:
-        ok, frame = cap.read()
-        if not ok:
-            print("Frame perdido.")
-            break
+        frame = cap.ler()
+        if frame is None:
+            if cv2.waitKey(50) & 0xFF == ord("q"):
+                break
+            continue
         if espelhar:
             frame = cv2.flip(frame, 1)
 
-        cinza = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        corners, ids, _ = detector.detectMarkers(cinza)
+        original = frame.copy()
+        achados = leitor.ler(frame)
+        historico.append(set(achados))
         linhas = []
-        if ids is not None:
-            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-            for c, i in sorted(zip(corners, ids.flatten()),
-                               key=lambda p: p[1]):
-                pts = c[0]
-                lado = np.mean([np.linalg.norm(pts[k] - pts[(k + 1) % 4])
-                                for k in range(4)])
-                linhas.append(f"ID {i:02d}  lado {lado:4.0f} px")
+        for i in sorted(set().union(*historico)):
+            vezes = 100 * sum(i in h for h in historico) / len(historico)
+            lado = ""
+            if i in achados:
+                pts = achados[i]
+                cv2.polylines(frame, [pts.round().astype(np.int32)], True,
+                              (0, 255, 0), 3)
+                cv2.putText(frame, f"{i:02d}",
+                            tuple(int(v) for v in pts.min(0) - 8),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 3)
+                lado = np.mean(np.linalg.norm(
+                    pts - np.roll(pts, 1, axis=0), axis=1))
+                lado = f"  lado {lado:3.0f} px"
+            linhas.append(f"ID {i:02d}  lido {vezes:3.0f}%{lado}")
 
         frames += 1
         if time.time() - t0 >= 1:
             fps, frames, t0 = frames / (time.time() - t0), 0, time.time()
 
         topo = [f"{'ESPELHADO' if espelhar else 'normal'}  "
-                f"{fps:4.1f} fps  marcadores: {len(linhas)}"] + linhas
+                f"{fps:4.1f} fps  marcadores: {len(achados)}"] + linhas
         cv2.rectangle(frame, (8, 8), (330, 30 + 22 * len(topo)), (0, 0, 0), -1)
         for k, txt in enumerate(topo):
             cv2.putText(frame, txt, (16, 32 + 22 * k),
@@ -84,9 +93,11 @@ def main():
             fotos.mkdir(exist_ok=True)
             nome = fotos / time.strftime("teste_%Y%m%d_%H%M%S.jpg")
             cv2.imwrite(str(nome), frame)
+            cv2.imwrite(str(nome.with_stem(nome.stem + "_original")),
+                        original)
             print("foto:", nome)
 
-    cap.release()
+    cap.fechar()
     cv2.destroyAllWindows()
 
 

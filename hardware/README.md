@@ -12,3 +12,6 @@ Dona desta pasta: sessão de hardware. Ver `docs/HANDOFF_HARDWARE.md`.
   gerador.
 - `visao/teste_por_baixo.py`: lê os marcadores com a câmera por baixo do
   vidro (`--espelhar` só se o app da câmera espelhar a imagem).
+- `visao/mesa.py`: câmera → casa da mesa → Mellon (`PLACE_TABLE`/`LIFT`).
+  Começa só mostrando; a tecla E liga o envio. Funcionou na mesa real em 12/12/2026
+  (iPhone com Lantern, Bloqueio de Orientação ligado).

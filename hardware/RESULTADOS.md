@@ -18,6 +18,51 @@ Película: em cima / embaixo do vidro? ______  Altura do iPhone: ______
 | | branca | | | |
 | | mapa colorido | | | |
 
+**12/12/2026, primeira foto real** (iPhone por cabo como câmera do Mac,
+1920 × 1080, 30 fps; mapa claro do Mellon projetado; marcadores 01, 02, 03):
+- Leitura direta: **0 de 3**. Os marcadores têm ≈ 95 px de lado (sobra
+  tamanho), mas saem borrados e com pouco contraste através da película.
+- Com o borrão desfeito por software (`visao/leitor.py`): **3 de 3** na mesma
+  foto, ≈ 78 ms por quadro. Em 40 variações simuladas dessa foto: ID 03 40/40,
+  ID 02 37/40, ID 01 27/40. Falta confirmar ao vivo.
+
+**12/12/2026, segunda foto** (iPhone mais longe, marcador 03 na película da
+esquerda): ao vivo **0 de 3**, 15 fps. Variando muito os ajustes sobre a foto,
+só o 02 foi lido. Lado dos marcadores ≈ 60 px. Contraste do 03: 54,6 na
+película da direita (foto 1) e 17,0 na da esquerda (foto 2). Conclusão: a
+correção por software sozinha é frágil; testar a película **em cima** do vidro.
+
+**12/12/2026, terceira foto: vidro virado, película EM CIMA** (marcador
+encostado na película; iPhone na posição da segunda foto; luz ambiente
+apagada): marcadores nítidos, lado ≈ 45 px. Ao vivo: ID 03 em **100%** e ID 01
+em **93%** dos quadros. ID 02 não lido: está no reflexo da lente do projetor,
+que agora aparece no vidro liso de baixo.
+- Conclusão: **película em cima**. A correção de borrão foi retirada do leitor.
+- Pendente: tirar o reflexo do vidro mudando a posição da câmera.
+- ID 17 retirado de uso: manchas foram lidas como 17 em algumas análises.
+
+**12/12/2026, quatro fotos com a câmera inclinada** (reflexo fora dos
+marcadores): os 3 lidos juntos. IDs 02 e 03 em 93 a 100%; ID 01 de 3 a 83%.
+- O 01 sai borrado em todas as fotos, mesmo com a câmera reta, enquanto o 03,
+  igualmente longe, sai nítido. O Pedro confirmou que há marcadores
+  **recuados dentro da base**. Regra: o marcador tem que encostar na película.
+- Corrigir a perspectiva antes de ler não melhorou a leitura.
+
+**12/12/2026, marcador 05 plano sobre a película** (sem base): 05, 02 e 03 em
+**100%** dos quadros, 21 fps. O 01, recuado na base, não foi lido.
+
+**12/12/2026, rotação do iPhone:** como câmera do Mac (Continuidade) a imagem
+gira sozinha e não achamos como travar. Com o **Lantern + Bloqueio de
+Orientação** parou de girar (RTSP, 720 × 1280).
+
+**12/12/2026, primeira mesa completa** (`visao/mesa.py`): peça no vidro → token
+no Roll20, funcionando (confirmado pelo Pedro). Registro: 6 colocações e 6
+levantadas do marcador 05 (Goblin), na ordem. Só a película da direita.
+
+Folga da grade marcada com cliques, medida no token projetado: **0 casa** no
+comprimento e **0,28 casa (≈ 7 mm)** na altura, perto do centro da imagem.
+Próximo passo: calibrar os cantos sozinho, com marcadores projetados.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
