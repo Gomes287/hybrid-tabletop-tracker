@@ -1,0 +1,325 @@
+// Mellon unified Roll20 browser bridge.
+//
+// Injected into a Roll20 editor tab. One script, two roles:
+//   role "gm"    — GM session: observes and moves tokens of the active page.
+//   role "table" — Table View session (SPIKE 003): owns the viewport/camera.
+// Set window.MELLON_ROLE before injecting (default "gm").
+//
+// All Roll20 internal / undocumented APIs (Campaign, Backbone models,
+// Campaign.engine.moveCamera, MeshScene) are isolated in this file. If a
+// Jumpgate update breaks them, the bridge reports BRIDGE_ERROR instead of
+// guessing.
+(function bootstrap(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root && root.Campaign) api.install(root, { role: root.MELLON_ROLE || 'gm' });
+})(typeof window === 'undefined' ? null : window, () => {
+  'use strict';
+
+  const VERSION = '1.0.0';
+  const BRIDGE_KEY = '__MellonBridge';
+  const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
+  const RECONNECT_DELAY_MS = 2000;
+  const PAGE_POLL_MS = 1000;
+  const COMMAND_TTL_MS = 10000;
+  const ROLL20_BASE_UNIT = 70; // validated contract: cell = 70 * snapping_increment
+  const ROLL20_BASE_UNIT_TOLERANCE = 0.01;
+  // Jumpgate quantizes the camera to screen pixels when zoom != 1 (observed
+  // 2026-12-12: ~1.5 px residual at cell 80). 0.01 never converged there.
+  const RECONCILIATION_EPSILON_CELLS = 0.05;
+
+  class BridgeError extends Error {
+    constructor(code, detail) {
+      super(`${code}: ${detail}`);
+      this.code = code;
+      this.detail = detail;
+    }
+  }
+  const fail = (code, detail) => { throw new BridgeError(code, detail); };
+
+  // ------------------------------------------------------------ page/grid
+
+  function readPage(win) {
+    const Campaign = win.Campaign;
+    if (!Campaign) fail('ROLL20_UNSUPPORTED', 'window.Campaign is not available');
+    const engine = Campaign.engine;
+    const page = (engine && engine.page) ||
+      (typeof Campaign.activePage === 'function' ? Campaign.activePage() : null);
+    if (!page || !page.attributes) fail('ROLL20_UNSUPPORTED', 'active page is not available');
+    const pageId = page.id;
+    if (typeof pageId !== 'string' || !pageId) fail('ROLL20_UNSUPPORTED', 'page id unavailable');
+    const a = page.attributes;
+    if (a.grid_type !== 'square') fail('UNSUPPORTED_GRID_TYPE', `expected square, got ${a.grid_type}`);
+    const snap = Number(a.snapping_increment);
+    if (!Number.isFinite(snap) || snap <= 0) fail('ROLL20_UNSUPPORTED', 'invalid snapping_increment');
+
+    // Consistency check only (never used to derive the cell size).
+    const mesh = win.MeshScene && typeof win.MeshScene.getMeshByName === 'function'
+      ? win.MeshScene.getMeshByName('tabletop-square-grid') : null;
+    if (mesh && mesh.scaling) {
+      const w = Number(a.width);
+      const h = Number(a.height);
+      const bx = Math.abs(Number(mesh.scaling.x)) / w;
+      const by = Math.abs(Number(mesh.scaling.y)) / h;
+      if (Number.isFinite(bx) && Number.isFinite(by) &&
+        (Math.abs(bx - ROLL20_BASE_UNIT) > ROLL20_BASE_UNIT_TOLERANCE ||
+          Math.abs(by - ROLL20_BASE_UNIT) > ROLL20_BASE_UNIT_TOLERANCE)) {
+        fail('ROLL20_UNSUPPORTED', `renderer base unit mismatch: ${bx},${by}`);
+      }
+    }
+    return { page, pageId, effectiveCellSize: ROLL20_BASE_UNIT * snap, name: a.name || '' };
+  }
+
+  // The token's own page_id attribute is unreliable (copied pages keep the
+  // original page_id), so the page we are observing is the source of truth.
+  function tokenSnapshot(token, pageId) {
+    return {
+      id: token.id,
+      name: token.get('name') || '',
+      layer: token.get('layer') || '',
+      pageId,
+      left: Number(token.get('left')),
+      top: Number(token.get('top')),
+      width: Number(token.get('width')),
+      height: Number(token.get('height')),
+    };
+  }
+
+  // ------------------------------------------------------------- viewport
+
+  function observeViewport(win) {
+    const { pageId, effectiveCellSize, page } = readPage(win);
+    const engine = win.Campaign.engine;
+    if (!engine || typeof engine.moveCamera !== 'function') fail('ROLL20_VIEWPORT_UNSUPPORTED', 'moveCamera unavailable');
+    const cam = engine.cameraTransform && engine.cameraTransform.position;
+    if (!cam || typeof cam.clone !== 'function') fail('ROLL20_VIEWPORT_UNSUPPORTED', 'cameraTransform unavailable');
+    const mesh = win.MeshScene.getMeshByName('tabletop-square-grid');
+    if (!mesh || !mesh.position) fail('ROLL20_VIEWPORT_UNSUPPORTED', 'grid mesh unavailable');
+    const gx = Number(mesh.position.x);
+    const gy = Number(mesh.position.y);
+    void page;
+    return {
+      pageId,
+      effectiveCellSize,
+      observedXCells: (Number(cam.x) - gx) / effectiveCellSize,
+      observedYCells: (Number(cam.y) - gy) / effectiveCellSize,
+    };
+  }
+
+  function reconcileViewport(win, { pageId, desiredXCells, desiredYCells, epsilonCells = RECONCILIATION_EPSILON_CELLS }) {
+    if (!Number.isInteger(desiredXCells) || !Number.isInteger(desiredYCells)) {
+      fail('INVALID_DESIRED_VIEWPORT', 'desired cells must be integers');
+    }
+    const before = observeViewport(win);
+    if (before.pageId !== pageId) fail('PAGE_MISMATCH', `desired ${pageId}, observed ${before.pageId}`);
+    const ex = desiredXCells - before.observedXCells;
+    const ey = desiredYCells - before.observedYCells;
+    const moved = Math.abs(ex) > epsilonCells || Math.abs(ey) > epsilonCells;
+    if (moved) {
+      const engine = win.Campaign.engine;
+      const delta = engine.cameraTransform.position.clone();
+      delta.copyFromFloats(ex * before.effectiveCellSize, ey * before.effectiveCellSize, 0);
+      engine.moveCamera(delta);
+    }
+    return { pageId, desiredXCells, desiredYCells, observedBefore: before, observedAfter: observeViewport(win), moved };
+  }
+
+  // -------------------------------------------------------------- install
+
+  function install(win, { role = 'gm', socketUrl = SOCKET_URL, schedule = setTimeout, every = setInterval } = {}) {
+    if (role !== 'gm' && role !== 'table') throw new Error(`unknown role ${role}`);
+    if (win[BRIDGE_KEY]) win[BRIDGE_KEY].stop();
+
+    const log = (...m) => win.console && win.console.log('[MELLON]', ...m);
+    const state = {
+      socket: null, stopped: false, reconnectTimer: null, pollTimer: null,
+      pageId: null, cellSize: null, collection: null,
+      listeners: new Map(), pendingCommands: new Map(), scheduled: new Map(),
+      collectionHandlers: null,
+    };
+
+    function send(message) {
+      if (state.socket && state.socket.readyState === 1) {
+        state.socket.send(JSON.stringify(message));
+        return true;
+      }
+      return false;
+    }
+
+    function sendError(error) {
+      const code = error.code || 'BRIDGE_ERROR';
+      const detail = error.detail || error.message || String(error);
+      log('ERROR', code, detail);
+      send({ type: 'BRIDGE_ERROR', code, detail });
+    }
+
+    // ---- tokens (gm role)
+
+    function consumeCommand(snap) {
+      for (const [commandId, c] of state.pendingCommands) {
+        if (c.tokenId === snap.id && c.left === snap.left && c.top === snap.top) {
+          state.pendingCommands.delete(commandId);
+          return commandId;
+        }
+      }
+      return null;
+    }
+
+    function reportToken(token) {
+      const snap = tokenSnapshot(token, state.pageId);
+      const commandId = consumeCommand(snap);
+      const message = { type: 'TOKEN_CHANGED', origin: commandId ? 'local-command' : 'roll20', token: snap };
+      if (commandId) message.commandId = commandId;
+      send(message);
+    }
+
+    function scheduleReport(token) {
+      // Coalesce left+top changes of one save into a single report.
+      if (state.scheduled.has(token.id)) return;
+      state.scheduled.set(token.id, true);
+      schedule(() => {
+        state.scheduled.delete(token.id);
+        reportToken(token);
+      }, 0);
+    }
+
+    function watchToken(token) {
+      if (!token || state.listeners.has(token.id)) return;
+      const handler = () => scheduleReport(token);
+      token.on('change:left change:top change:width change:height', handler);
+      state.listeners.set(token.id, { token, handler });
+    }
+
+    function unwatchAll() {
+      for (const { token, handler } of state.listeners.values()) {
+        token.off('change:left change:top change:width change:height', handler);
+      }
+      state.listeners.clear();
+      if (state.collection && state.collectionHandlers) {
+        state.collection.off('add', state.collectionHandlers.add);
+        state.collection.off('remove', state.collectionHandlers.remove);
+      }
+      state.collection = null;
+      state.collectionHandlers = null;
+    }
+
+    function attachPage(info) {
+      unwatchAll();
+      const collection = info.page.thegraphics;
+      if (!collection || !Array.isArray(collection.models)) fail('ROLL20_UNSUPPORTED', 'token collection unavailable');
+      state.collection = collection;
+      for (const token of collection.models) watchToken(token);
+      state.collectionHandlers = {
+        add: (token) => { watchToken(token); scheduleReport(token); },
+        remove: (token) => {
+          const l = state.listeners.get(token.id);
+          if (l) token.off('change:left change:top change:width change:height', l.handler);
+          state.listeners.delete(token.id);
+          send({ type: 'TOKEN_REMOVED', tokenId: token.id });
+        },
+      };
+      collection.on('add', state.collectionHandlers.add);
+      collection.on('remove', state.collectionHandlers.remove);
+    }
+
+    function sendSnapshot() {
+      if (!state.collection) return;
+      send({
+        type: 'TOKENS_SNAPSHOT',
+        pageId: state.pageId,
+        tokens: state.collection.models.map((t) => tokenSnapshot(t, state.pageId)),
+      });
+    }
+
+    function moveToken(message) {
+      if (!state.collection) fail('NOT_READY', 'no page attached');
+      const token = typeof state.collection.get === 'function'
+        ? state.collection.get(message.tokenId)
+        : state.collection.models.find((t) => t.id === message.tokenId);
+      if (!token) fail('TOKEN_NOT_FOUND', message.tokenId);
+      const cleanup = schedule(() => state.pendingCommands.delete(message.commandId), COMMAND_TTL_MS);
+      state.pendingCommands.set(message.commandId, {
+        tokenId: message.tokenId, left: message.left, top: message.top, cleanup,
+      });
+      token.set({ left: message.left, top: message.top });
+      token.save();
+    }
+
+    // ---- page tracking (both roles)
+
+    function checkPage(force = false) {
+      let info;
+      try {
+        info = readPage(win);
+      } catch (error) {
+        if (state.pageId !== null || force) sendError(error);
+        state.pageId = null;
+        return;
+      }
+      if (!force && info.pageId === state.pageId && info.effectiveCellSize === state.cellSize) return;
+      state.pageId = info.pageId;
+      state.cellSize = info.effectiveCellSize;
+      send({ type: 'PAGE_STATE', pageId: info.pageId, name: info.name, effectiveCellSize: info.effectiveCellSize });
+      if (role === 'gm') {
+        attachPage(info);
+        sendSnapshot();
+      } else {
+        try { send({ type: 'VIEWPORT_STATE', ...observeViewport(win) }); } catch (e) { sendError(e); }
+      }
+    }
+
+    function handleMessage(event) {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return sendError(new BridgeError('INVALID_MESSAGE', 'invalid JSON')); }
+      try {
+        if (message.type === 'RESYNC') return checkPage(true);
+        if (role === 'gm' && message.type === 'MOVE_TOKEN') return moveToken(message);
+        if (role === 'table' && message.type === 'GET_VIEWPORT_STATE') {
+          return send({ type: 'VIEWPORT_STATE', ...observeViewport(win) });
+        }
+        if (role === 'table' && message.type === 'RECONCILE_VIEWPORT') {
+          return send({ type: 'VIEWPORT_RECONCILED', ...reconcileViewport(win, message) });
+        }
+        fail('INVALID_MESSAGE', `unsupported ${message.type} for role ${role}`);
+      } catch (error) {
+        sendError(error);
+      }
+    }
+
+    function connect() {
+      if (state.stopped) return;
+      const socket = new win.WebSocket(socketUrl);
+      state.socket = socket;
+      socket.addEventListener('open', () => {
+        log(`connected as ${role}`);
+        send({ type: 'HELLO', role, version: VERSION });
+        checkPage(true);
+      });
+      socket.addEventListener('message', handleMessage);
+      socket.addEventListener('close', () => {
+        if (state.socket === socket) state.socket = null;
+        if (!state.stopped) state.reconnectTimer = schedule(connect, RECONNECT_DELAY_MS);
+      });
+      socket.addEventListener('error', () => {});
+    }
+
+    function stop() {
+      state.stopped = true;
+      clearTimeout(state.reconnectTimer);
+      clearInterval(state.pollTimer);
+      for (const c of state.pendingCommands.values()) clearTimeout(c.cleanup);
+      state.pendingCommands.clear();
+      unwatchAll();
+      if (state.socket) state.socket.close();
+      delete win[BRIDGE_KEY];
+    }
+
+    state.pollTimer = every(() => checkPage(false), PAGE_POLL_MS);
+    win[BRIDGE_KEY] = { stop, role, version: VERSION, _state: state };
+    connect();
+    return win[BRIDGE_KEY];
+  }
+
+  return { VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, install };
+});
