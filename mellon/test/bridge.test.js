@@ -145,3 +145,16 @@ test('autoInstall waits for Roll20 readiness, then installs once', () => {
   assert.equal(win.__MellonBridge.role, 'gm');
   win.__MellonBridge.stop();
 });
+
+test('a table bridge with GM permission refuses to drive the projection', () => {
+  const { win, sockets } = fakeWindow();
+  win.is_gm = true;
+  win.Campaign.engine.moveCamera = () => { throw new Error('must not move'); };
+  win.Campaign.engine.cameraTransform = { position: { x: 0, y: 0, clone: () => ({ copyFromFloats() {} }) } };
+  const b = install(win, { role: 'table', schedule: now, every: noInterval });
+  sockets[0].emit('open');
+  assert.equal(sockets[0].sent[0].isGm, true);
+  sockets[0].emit('message', { data: JSON.stringify({ type: 'RECONCILE_VIEWPORT', pageId: 'pg', desiredXCells: 1, desiredYCells: 0 }) });
+  assert.equal(sockets[0].sent.at(-1).code, 'TABLE_HAS_GM_PERMISSION');
+  b.stop();
+});

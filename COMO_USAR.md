@@ -4,8 +4,10 @@
 1. Instale a extensão **Tampermonkey** no Chrome (Chrome Web Store).
 2. Ligue o Mellon (abaixo) e abra `http://127.0.0.1:8765/mellon.user.js`.
    O Tampermonkey mostra **Instalar**: confirme.
-3. No Chrome, ative o **modo desenvolvedor** das extensões se o Tampermonkey
-   pedir (necessário em versões recentes do Chrome para scripts de usuário).
+3. Em `chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo`, ative
+   **"Permitir scripts de usuário"** (se não aparecer, ligue antes o "Modo do
+   desenvolvedor" em `chrome://extensions`). Sem isso nenhum script roda; o
+   Tampermonkey mostra um aviso azul pedindo essa opção.
 
 ## No dia do jogo
 1. Dê **dois cliques em `Mellon.command`** (pasta do projeto). O painel do
@@ -23,4 +25,9 @@ o painel mostra um aviso vermelho dizendo o que fazer.
 O Roll20 lembra o último modo de entrada **por conta**. Se a mesa e o mestre
 usarem a mesma conta, recarregar a aba do mestre pode reabri-la como jogador.
 Na mesa real, use **uma conta Roll20 separada para a mesa** (convidada como
-jogador). Com a mesma conta, entre como mestre sempre por **Launch Game**.
+jogador): é a única forma de garantir que a projeção nunca mostre informação
+privada do mestre. Para testes, a mesma conta numa janela anônima funciona.
+
+O Mellon protege a projeção: se a sessão da mesa entrar com permissão de
+mestre, ou se houver duas sessões de mestre, o painel mostra um aviso vermelho
+e a vista da mesa fica bloqueada até corrigir.
