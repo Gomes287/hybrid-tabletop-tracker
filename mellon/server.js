@@ -27,6 +27,23 @@ function loadBindings() {
   }
 }
 
+// Physical table calibration: one Roll20 cell must measure cellMm on the
+// projected surface, which is tableWidthMm wide across the table window.
+const CALIBRATION_FILE = path.join(DATA_DIR, 'calibration.json');
+const DEFAULT_CALIBRATION = { tableWidthMm: 1000, cellMm: 25.4, correction: 1 };
+function loadCalibration() {
+  try { return { ...DEFAULT_CALIBRATION, ...JSON.parse(fs.readFileSync(CALIBRATION_FILE, 'utf8')) }; } catch { return { ...DEFAULT_CALIBRATION }; }
+}
+function saveCalibration(c) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(CALIBRATION_FILE, JSON.stringify(c, null, 2));
+}
+function validCalibration(c) {
+  return Number.isFinite(c.tableWidthMm) && c.tableWidthMm >= 200 && c.tableWidthMm <= 5000 &&
+    Number.isFinite(c.cellMm) && c.cellMm >= 10 && c.cellMm <= 100 &&
+    Number.isFinite(c.correction) && c.correction >= 0.5 && c.correction <= 2;
+}
+
 function saveBindings(bindings) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${BINDINGS_FILE}.tmp`;
@@ -49,6 +66,30 @@ function createHub({ log = console.log } = {}) {
   let viewport = new LogicalViewport();
   let viewportObserved = null;
   let lastBridgeError = null;
+  let calibration = loadCalibration();
+  let tableScreen = null; // { width, height } CSS px of the table window
+  let tableDisplay = null; // last TABLE_DISPLAY from the table bridge
+  let ruler = false;
+
+  function scale() {
+    if (!tableScreen || !tableScreen.width) return null;
+    const pxPerMm = tableScreen.width / calibration.tableWidthMm;
+    const pxPerCell = calibration.cellMm * pxPerMm * calibration.correction;
+    return {
+      pxPerCell,
+      cellsWide: Math.floor(tableScreen.width / pxPerCell),
+      cellsHigh: Math.floor(tableScreen.height / pxPerCell),
+      rulerCm: (4 * calibration.cellMm) / 10,
+    };
+  }
+  function pushScale() {
+    const sc = scale();
+    if (!sc) return;
+    toActive('table', {
+      type: 'TABLE_SCALE', pxPerCell: sc.pxPerCell,
+      ruler: ruler ? { show: true, cells: 4, label: `Este quadrado deve medir ${sc.rulerCm.toLocaleString('pt-BR')} cm de lado` } : null,
+    });
+  }
 
   function record(entry) {
     const line = { t: new Date().toISOString(), ...entry };
@@ -85,6 +126,7 @@ function createHub({ log = console.log } = {}) {
       tableHasGmPermission: Boolean(active('table') && active('table').isGm),
       viewport: { ...viewport.getStatus(), observedRaw: viewportObserved },
       lastBridgeError,
+      calibration: { ...calibration, ruler, scale: scale(), display: tableDisplay },
     };
   }
 
@@ -145,7 +187,11 @@ function createHub({ log = console.log } = {}) {
         ws.isGm = message.isGm === true;
         bridges[message.role] = bridges[message.role].filter((b) => b !== ws).concat(ws);
         record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version, tabs: bridges[message.role].length });
-        if (message.role === 'table') pushSignals(snapshot(), true);
+        if (message.role === 'table') {
+          if (Number(message.screenWidth) > 0) tableScreen = { width: Number(message.screenWidth), height: Number(message.screenHeight) || 0 };
+          pushScale();
+          pushSignals(snapshot(), true);
+        }
         break;
       case 'PAGE_STATE':
         if (ws.role === 'gm') engine.setPage(message);
@@ -166,6 +212,15 @@ function createHub({ log = console.log } = {}) {
       case 'TOKEN_REMOVED':
         record({ event: 'TOKEN_REMOVED', tokenId: message.tokenId });
         engine.tokenRemoved(message.tokenId);
+        pushState();
+        break;
+      case 'TABLE_DISPLAY':
+        if (ws.role !== 'table') return;
+        tableDisplay = { zoom: message.zoom, pxPerCell: message.pxPerCell };
+        if (Number(message.screenWidth) > 0 && (!tableScreen || tableScreen.width !== message.screenWidth || tableScreen.height !== message.screenHeight)) {
+          tableScreen = { width: Number(message.screenWidth), height: Number(message.screenHeight) || 0 };
+          pushScale();
+        }
         pushState();
         break;
       case 'VIEWPORT_STATE':
@@ -211,6 +266,16 @@ function createHub({ log = console.log } = {}) {
         break;
       }
       case 'VIEWPORT_RESTORE': reconcileViewport(); break;
+      case 'SET_CALIBRATION': {
+        const next = { ...calibration };
+        for (const k of ['tableWidthMm', 'cellMm', 'correction']) if (message[k] !== undefined) next[k] = Number(message[k]);
+        if (!validCalibration(next)) throw new MellonError('INVALID_CALIBRATION', 'medidas fora do intervalo permitido');
+        calibration = next;
+        saveCalibration(calibration);
+        pushScale();
+        break;
+      }
+      case 'SHOW_RULER': ruler = Boolean(message.show); pushScale(); break;
       default: throw new MellonError('INVALID_MESSAGE', `unsupported ${message.type}`);
     }
     pushState();

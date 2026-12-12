@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -196,6 +196,90 @@
     }
   }
 
+  // ------------------------------------------------- table display (clean + scale)
+
+  // The projection shows only the map: Roll20 chrome is hidden and the canvas
+  // fills the window. Player-session only; never applied to the GM window.
+  const CLEAN_CSS = [
+    '#rightsidebar,#playerzone,#avatarContainer,#vm-master-toolbar,#vm_zoom_buttons,#sidebarcontrol,',
+    '#textchat-input,#toolbar-collapse-handle,#vm_whats_new_feature,.ps__rail-x,.ps__rail-y{display:none!important}',
+    '#editor-wrapper,#babylonCanvas{left:0!important;right:0!important;top:0!important;bottom:0!important;',
+    'width:100vw!important;height:100vh!important}',
+    'body{overflow:hidden!important;cursor:none}',
+  ].join('');
+
+  // Roll20 may size its render buffer from its own layout after we restyle:
+  // keep the render size matched to the full-window canvas.
+  function syncRenderSize(win) {
+    const engine = win.Campaign && win.Campaign.engine;
+    const canvas = engine && engine.canvas;
+    if (!canvas || !engine.babylonEngine) return false;
+    const rect = canvas.getBoundingClientRect();
+    const level = (engine.babylonEngine.getHardwareScalingLevel && engine.babylonEngine.getHardwareScalingLevel()) || 1;
+    const want = Math.round(rect.width / level);
+    if (rect.width && Math.abs(canvas.width - want) > 1) {
+      engine.babylonEngine.resize();
+      if (typeof engine.setZoom === 'function') engine.setZoom(engine.currentZoom);
+      return true;
+    }
+    return false;
+  }
+
+  function applyCleanView(win) {
+    const doc = win.document;
+    if (!doc.getElementById('mellon-clean')) {
+      const style = doc.createElement('style');
+      style.id = 'mellon-clean';
+      style.textContent = CLEAN_CSS;
+      doc.head.appendChild(style);
+      const engine = win.Campaign && win.Campaign.engine;
+      if (engine && engine.babylonEngine) engine.babylonEngine.resize();
+      return true;
+    }
+    return false;
+  }
+
+  // Zoom so that one Roll20 cell measures pxPerCell CSS pixels on screen.
+  function zoomForCell(win, pxPerCell, effectiveCellSize) {
+    const canvas = win.Campaign.engine.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const renderPerCss = rect.width ? canvas.width / rect.width : 1;
+    return (pxPerCell / effectiveCellSize) * renderPerCss;
+  }
+
+  function applyScale(win, pxPerCell, effectiveCellSize) {
+    const engine = win.Campaign && win.Campaign.engine;
+    if (!engine || typeof engine.setZoom !== 'function') fail('ROLL20_VIEWPORT_UNSUPPORTED', 'setZoom unavailable');
+    const zoom = zoomForCell(win, pxPerCell, effectiveCellSize);
+    if (Math.abs((engine.currentZoom || 0) - zoom) / zoom > 0.002) engine.setZoom(zoom);
+    return engine.currentZoom;
+  }
+
+  function renderRuler(win, ruler, pxPerCell) {
+    const doc = win.document;
+    let svg = doc.getElementById('mellon-ruler');
+    if (!ruler || !ruler.show || !pxPerCell) { if (svg) svg.remove(); return; }
+    if (!svg) {
+      svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.id = 'mellon-ruler';
+      svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647');
+      doc.body.appendChild(svg);
+    }
+    while (svg.firstChild) svg.firstChild.remove();
+    const n = ruler.cells || 4;
+    const size = n * pxPerCell;
+    const x = (win.innerWidth - size) / 2, y = (win.innerHeight - size) / 2;
+    const add = (tag, attrs) => { const el = doc.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); svg.appendChild(el); return el; };
+    add('rect', { x: 0, y: 0, width: '100%', height: '100%', fill: 'rgba(0,0,0,0.55)' });
+    add('rect', { x, y, width: size, height: size, fill: '#fff', stroke: '#000', 'stroke-width': 1 });
+    for (let i = 1; i < n; i++) {
+      add('line', { x1: x + i * pxPerCell, y1: y, x2: x + i * pxPerCell, y2: y + size, stroke: '#888', 'stroke-width': 1 });
+      add('line', { x1: x, y1: y + i * pxPerCell, x2: x + size, y2: y + i * pxPerCell, stroke: '#888', 'stroke-width': 1 });
+    }
+    const label = add('text', { x: win.innerWidth / 2, y: y - 14, 'text-anchor': 'middle', fill: '#fff', 'font-family': 'system-ui, sans-serif', 'font-weight': '700', 'font-size': 22 });
+    label.textContent = ruler.label || '';
+  }
+
   // -------------------------------------------------------------- install
 
   function install(win, { role = 'gm', socketUrl = SOCKET_URL, schedule = setTimeout, every = setInterval } = {}) {
@@ -365,6 +449,11 @@
         if (role === 'table' && message.type === 'GET_VIEWPORT_STATE') {
           return send({ type: 'VIEWPORT_STATE', ...observeViewport(win) });
         }
+        if (role === 'table' && message.type === 'TABLE_SCALE') {
+          state.pxPerCell = Number(message.pxPerCell) > 0 ? Number(message.pxPerCell) : null;
+          state.ruler = message.ruler || null;
+          return enforceDisplay(true);
+        }
         if (role === 'table' && message.type === 'TABLE_SIGNALS') {
           state.signals = Array.isArray(message.signals) ? message.signals : [];
           return drawSignals();
@@ -386,7 +475,7 @@
       state.socket = socket;
       socket.addEventListener('open', () => {
         log(`connected as ${role}`);
-        send({ type: 'HELLO', role, version: VERSION, isGm: win.is_gm === true });
+        send({ type: 'HELLO', role, version: VERSION, isGm: win.is_gm === true, screenWidth: win.innerWidth, screenHeight: win.innerHeight });
         checkPage(true);
       });
       socket.addEventListener('message', handleMessage);
@@ -395,6 +484,25 @@
         if (!state.stopped) state.reconnectTimer = schedule(connect, RECONNECT_DELAY_MS);
       });
       socket.addEventListener('error', () => {});
+    }
+
+    // Keeps the projection clean and at the calibrated scale, even if the
+    // page changes or someone scrolls the zoom in the table window.
+    function enforceDisplay(report) {
+      if (role !== 'table' || win.is_gm === true) return;
+      try {
+        if (applyCleanView(win)) report = true;
+        if (syncRenderSize(win)) report = true;
+        if (win.innerWidth !== state.screenWidth || win.innerHeight !== state.screenHeight) {
+          state.screenWidth = win.innerWidth; state.screenHeight = win.innerHeight; report = true;
+        }
+        let zoom = null;
+        if (state.pxPerCell && state.cellSize) zoom = applyScale(win, state.pxPerCell, state.cellSize);
+        if (report) send({ type: 'TABLE_DISPLAY', zoom, pxPerCell: state.pxPerCell || null, screenWidth: win.innerWidth, screenHeight: win.innerHeight });
+        renderRuler(win, state.ruler, state.pxPerCell);
+      } catch (e) {
+        if (report) sendError(e);
+      }
     }
 
     function drawSignals() {
@@ -415,7 +523,7 @@
       delete win[BRIDGE_KEY];
     }
 
-    state.pollTimer = every(() => checkPage(false), PAGE_POLL_MS);
+    state.pollTimer = every(() => { checkPage(false); enforceDisplay(false); }, PAGE_POLL_MS);
     // Keep signals glued to the map while the camera pans or zooms.
     if (role === 'table') state.signalTimer = every(() => { if (state.signals && state.signals.length) drawSignals(); }, 100);
     win[BRIDGE_KEY] = { stop, role, version: VERSION, _state: state };
@@ -455,7 +563,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, zoomForCell,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });

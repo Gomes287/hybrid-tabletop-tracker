@@ -198,3 +198,11 @@ test('pageToScreen maps Roll20 page pixels through the orthographic camera', () 
   win.Campaign.engine.camera._orthoLeft = -122.25; win.Campaign.engine.camera._orthoRight = 122.25; // zoom 2
   assert.equal(pageToScreen(win, 2555 + 10, 1435).x, 244.5 + 20);
 });
+
+test('zoomForCell converts the wanted on-screen cell size to a Roll20 zoom', () => {
+  const { zoomForCell } = require('../bridge/roll20-bridge.js');
+  const win = { Campaign: { engine: { canvas: { width: 1920, getBoundingClientRect: () => ({ width: 1920 }) } } } };
+  assert.equal(zoomForCell(win, 48.768, 70), 48.768 / 70);
+  win.Campaign.engine.canvas.width = 3840; // render at 2x device pixels
+  assert.equal(zoomForCell(win, 48.768, 70), (48.768 / 70) * 2);
+});
