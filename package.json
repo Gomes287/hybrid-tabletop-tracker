@@ -12,7 +12,8 @@
     "test": "node --test spikes/table-engine/*.test.js spikes/roll20-table-view/*.test.js spikes/logical-viewport/*.test.js spikes/grid-footprint/*.test.js mellon/test/*.test.js",
     "mellon": "node mellon/server.js",
     "test:mellon": "node --test mellon/test/*.test.js",
-    "app": "electron app/main.js"
+    "app": "electron app/main.js",
+    "package:mac": "bash app/package-mac.sh"
   },
   "dependencies": {
     "ws": "^8.18.3"
