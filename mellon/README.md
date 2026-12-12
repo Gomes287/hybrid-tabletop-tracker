@@ -135,3 +135,15 @@ Projection uses Roll20's orthographic camera (`engine.camera._ortho*`,
 so it follows pans and zoom. Validated live 2026-12-12: ring exactly on the
 token, X on the old cell, cleared on placement.
 Tokens without a miniature need nothing: the projection is Roll20 itself.
+
+## Table display and calibration (bridge 1.4.0)
+The table window shows only the map: Roll20 chrome is hidden, the canvas fills
+the window and the render buffer is kept matched to it. The hub stores
+`calibration.json` (`tableWidthMm` default 1000, `cellMm` default 25.4,
+`correction` default 1) and sends `TABLE_SCALE { pxPerCell }` where
+`pxPerCell = cellMm × windowWidthPx / tableWidthMm × correction`; the bridge sets
+`engine.setZoom(pxPerCell / effectiveCellSize × renderPx/cssPx)` and re-applies it
+every second. Panel → Preparação → "Tamanho na mesa": measurements, a 4×4-cell
+ruler drawn on the table and ±0.5 % fine adjustment.
+Validated 2026-12-12: 1110 px window, 1 m, 1 in → 28.194 px per cell on screen
+(exact). Ruler visuals and a real projector still to be checked.

@@ -188,8 +188,27 @@ ipcMain.handle('mellon:forget-campaign', (event) => {
   return true;
 });
 
+// Only one Mellon at a time: a second launch just brings the first forward.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const w = windows.panel;
+    if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+  });
+}
+
 app.whenReady().then(() => {
-  start({ port: PORT });
+  if (!app.hasSingleInstanceLock()) return;
+  const { server } = start({ port: PORT });
+  server.on('error', (error) => {
+    const { dialog } = require('electron');
+    const busy = error.code === 'EADDRINUSE';
+    dialog.showErrorBox('Mellon', busy
+      ? 'Outro programa já está usando a porta do Mellon (8765). Feche o Mellon antigo ou o terminal que o iniciou e abra de novo.'
+      : `O Mellon não conseguiu iniciar: ${error.message}`);
+    app.quit();
+  });
   layout = computeLayout();
   windows.panel = new BrowserWindow({
     ...layout.panel,

@@ -98,6 +98,18 @@
     <div class="step" id="st1"><div class="num">1</div><div class="body"><h3>Roll20 do mestre</h3><div class="dim" id="st1t"></div><div class="row" style="margin-top:6px"><button class="small" data-show="gm">Mostrar janela</button></div></div></div>
     <div class="step" id="st2"><div class="num">2</div><div class="body"><h3>Roll20 da mesa</h3><div class="dim" id="st2t"></div><div class="row" style="margin-top:6px"><button class="small" data-show="table">Mostrar janela</button></div></div></div>
     <div class="step" id="st3"><div class="num">3</div><div class="body"><h3>Mesa sem visão de mestre</h3><div class="dim" id="st3t"></div></div></div>
+    <h2>Tamanho na mesa</h2>
+    <div class="bind" id="calib">
+      <div class="row" style="justify-content:space-between"><span>Largura da imagem na mesa</span><span><input id="cWidth" type="number" min="20" max="500" step="1" style="width:74px"> cm</span></div>
+      <div class="row" style="justify-content:space-between;margin-top:6px"><span>Tamanho de cada casa</span><span><input id="cCell" type="number" min="10" max="100" step="0.1" style="width:74px"> mm</span></div>
+      <div class="dim small" id="cInfo" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:10px"><button class="small" id="cSave">Salvar medidas</button><button class="small" id="cRuler">Mostrar régua na mesa</button></div>
+      <div id="cAdjust" style="display:none;margin-top:10px">
+        <div class="dim small">Meça o quadrado branco na mesa com uma régua.</div>
+        <div class="row" style="margin-top:6px"><button class="small" data-adj="0.995">Está maior: diminuir</button><button class="small" data-adj="1.005">Está menor: aumentar</button></div>
+        <div class="dim small" id="cCorr"></div>
+      </div>
+    </div>
     <div id="forgetBox" class="dim small" style="margin-top:18px">Outra campanha? <button class="small" id="forget">Escolher outra</button></div>
   </section>
   <div id="msg"></div>
@@ -218,6 +230,22 @@
     $('forgetBox').style.display = app && appStatus && appStatus.campaignId ? '' : 'none';
   }
 
+  function renderCalib() {
+    const c = state && state.calibration;
+    if (!c) return;
+    const act = document.activeElement;
+    if (act !== $('cWidth')) $('cWidth').value = +(c.tableWidthMm / 10).toFixed(1);
+    if (act !== $('cCell')) $('cCell').value = +c.cellMm.toFixed(1);
+    const sc = c.scale;
+    $('cInfo').innerHTML = sc
+      ? `Cabem <b>${sc.cellsWide} × ${sc.cellsHigh}</b> casas na mesa.`
+      : 'Aguardando a janela da mesa.';
+    $('cRuler').textContent = c.ruler ? 'Esconder régua' : 'Mostrar régua na mesa';
+    $('cAdjust').style.display = c.ruler ? '' : 'none';
+    const pct = Math.round((c.correction - 1) * 1000) / 10;
+    $('cCorr').textContent = pct ? `Ajuste fino: ${pct > 0 ? '+' : ''}${pct.toLocaleString('pt-BR')}%` : '';
+  }
+
   function render() {
     const dot = (id, ok) => { $(id).className = 'dot' + (ok ? ' ok' : state ? '' : ' wait'); };
     dot('dGm', state && state.bridges.gm > 0);
@@ -225,7 +253,7 @@
     if (!chose) setView(setupDone() ? 'vGame' : 'vSetup');
     if (chose && view === 'vSetup' && setupDone() && !render.wasDone) setView('vGame');
     render.wasDone = setupDone();
-    renderGame(); renderMinis(); renderSetup();
+    renderGame(); renderMinis(); renderSetup(); renderCalib();
   }
 
   document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => { chose = true; setView(b.dataset.view); }; });
@@ -233,6 +261,12 @@
   document.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => app && app.show(b.dataset.show); });
   $('forget').onclick = () => app && app.forgetCampaign();
   $('bind').onclick = () => { const id = $('miniId').value.trim(), tok = $('tokSel').value; if (id && tok) { send({ type: 'BIND', miniatureId: id, tokenId: tok }); $('miniId').blur(); } };
+  $('cSave').onclick = () => send({ type: 'SET_CALIBRATION', tableWidthMm: Number($('cWidth').value) * 10, cellMm: Number($('cCell').value) });
+  $('cRuler').onclick = () => send({ type: 'SHOW_RULER', show: !(state && state.calibration && state.calibration.ruler) });
+  document.querySelectorAll('[data-adj]').forEach((b) => { b.onclick = () => {
+    const c = state && state.calibration; if (!c) return;
+    send({ type: 'SET_CALIBRATION', correction: Math.round(c.correction * Number(b.dataset.adj) * 10000) / 10000 });
+  }; });
   $('restore').onclick = () => send({ type: 'VIEWPORT_RESTORE' });
   document.querySelectorAll('[data-pan]').forEach((b) => { b.onclick = () => { const [dx, dy] = b.dataset.pan.split(',').map(Number); send({ type: 'VIEWPORT_PAN', dxCells: dx, dyCells: dy }); }; });
 

@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.3\.0/);
+  assert.match(text, /@version\s+1\.4\.0/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
@@ -187,4 +187,34 @@ test('Roll20 move of a placed miniature signals the table, and clears once resol
 
   ui.sendJson({ type: 'PLACE', miniatureId: 'mini-sig', gridX: 7, gridY: 7 });
   await table.next((m) => m.type === 'TABLE_SIGNALS' && m.signals.length === 0);
+});
+
+test('table calibration: cell size from table width, persisted, validated', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const table = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { table.close(); ui.close(); });
+
+  table.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: false, screenWidth: 1920, screenHeight: 1080 });
+  const first = await table.next((m) => m.type === 'TABLE_SCALE');
+  assert.ok(Math.abs(first.pxPerCell - 25.4 * 1.92) < 1e-9); // 1 m wide, 1 inch cells
+  assert.equal(first.ruler, null);
+
+  ui.sendJson({ type: 'SET_CALIBRATION', tableWidthMm: 800 });
+  const second = await table.next((m) => m.type === 'TABLE_SCALE' && Math.abs(m.pxPerCell - 25.4 * 1920 / 800) < 1e-9);
+  assert.ok(second);
+  const st = await ui.next((m) => m.type === 'STATE' && m.calibration && m.calibration.tableWidthMm === 800);
+  assert.equal(st.calibration.scale.cellsWide, Math.floor(1920 / (25.4 * 1920 / 800)));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'calibration.json'), 'utf8')).tableWidthMm, 800);
+
+  ui.sendJson({ type: 'SHOW_RULER', show: true });
+  const r = await table.next((m) => m.type === 'TABLE_SCALE' && m.ruler && m.ruler.show);
+  assert.match(r.ruler.label, /10,16 cm/);
+
+  ui.sendJson({ type: 'SET_CALIBRATION', cellMm: 3 });
+  const err = await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_CALIBRATION');
+  assert.ok(err);
 });
