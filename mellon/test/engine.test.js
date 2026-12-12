@@ -245,3 +245,14 @@ test('disconnect marks in-flight commands for redelivery', () => {
   h.engine.syncTokens([token1('t1', 0, 0)]);
   assert.equal(h.sent.length, 2);
 });
+
+test('a bound token appearing after an empty snapshot is not a remote move (page still loading)', () => {
+  const { engine, events } = setup();
+  engine.syncTokens([token1('t1', 2, 2)]);
+  engine.bind('m1', 't1');
+  engine.place('m1', 2, 2);
+  engine.syncTokens([]); // new tab connected before Roll20 loaded its tokens
+  assert.equal(engine.tokenChanged(token1('t1', 2, 2), { origin: 'roll20' }), 'appeared');
+  assert.ok(!events.some((e) => e.type === 'REMOTE_MOVE'));
+  assert.equal(status(engine, 'm1').sync, SYNC.SYNCED);
+});

@@ -173,10 +173,18 @@ class MellonEngine {
 
   tokenChanged(token, { origin = 'roll20', commandId = null } = {}) {
     requireToken(token);
+    const known = this.tokens.has(token.id);
     this.tokens.set(token.id, { ...token });
     const miniatureId = this.miniatureIdByTokenId.get(token.id);
     if (!miniatureId) return 'unbound';
     const mini = this.miniatures.get(miniatureId);
+
+    // A token we had not seen is appearing (page still loading, page switch,
+    // undo of a deletion), not being moved: never a REMOTE_MOVE.
+    if (!known && origin !== 'local-command') {
+      this.emit('STATUS', mini);
+      return 'appeared';
+    }
 
     this.expireCommands();
     if (origin === 'local-command' && commandId) {
