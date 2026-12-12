@@ -41,6 +41,13 @@ que agora aparece no vidro liso de baixo.
 - Pendente: tirar o reflexo do vidro mudando a posição da câmera.
 - ID 17 retirado de uso: manchas foram lidas como 17 em algumas análises.
 
+**12/12/2026, quatro fotos com a câmera inclinada** (reflexo fora dos
+marcadores): os 3 lidos juntos. IDs 02 e 03 em 93 a 100%; ID 01 de 3 a 83%.
+- O 01 sai borrado em todas as fotos, mesmo com a câmera reta, enquanto o 03,
+  igualmente longe, sai nítido. O Pedro confirmou que há marcadores
+  **recuados dentro da base**. Regra: o marcador tem que encostar na película.
+- Corrigir a perspectiva antes de ler não melhorou a leitura.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|

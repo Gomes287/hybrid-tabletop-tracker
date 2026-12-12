@@ -18,9 +18,6 @@ Uso:
   python3 hardware/visao/teste_por_baixo.py 0                     (webcam USB)
 Teclas: Q sai, S salva uma foto em hardware/visao/fotos/.
 """
-import json
-import os
-import subprocess
 import sys
 import time
 from collections import deque
@@ -29,91 +26,29 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from camera import Camera
 from leitor import Leitor
-
-
-RECONECTA_S = 8  # sem imagem por esse tempo: abre a câmera de novo
-DESISTE_S = 60
-
-
-def indice_iphone():
-    """Índice do iPhone no OpenCV, que ordena as câmeras pelo Unique ID."""
-    saida = subprocess.run(["system_profiler", "SPCameraDataType", "-json"],
-                           capture_output=True, text=True).stdout
-    cams = sorted(json.loads(saida).get("SPCameraDataType", []),
-                  key=lambda c: c.get("spcamera_unique-id", ""))
-    for i, c in enumerate(cams):
-        if "iphone" in (c.get("_name", "")
-                        + c.get("spcamera_model-id", "")).lower():
-            return i
-    return None
-
-
-def abrir(fonte):
-    """Abre a câmera; None se ela não estiver disponível agora."""
-    if fonte == "iphone":
-        fonte = indice_iphone()  # o índice muda quando câmeras entram e saem
-        if fonte is None:
-            return None
-    cap = cv2.VideoCapture(fonte, cv2.CAP_FFMPEG) if isinstance(fonte, str) \
-        else cv2.VideoCapture(fonte)
-    if cap.isOpened():
-        return cap
-    cap.release()
-    return None
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     espelhar = "--espelhar" in sys.argv
     fonte = args[0] if args else "rtsp://192.168.10.107:8554/live"
-    if fonte.lower() == "iphone":
-        fonte = "iphone"
-    elif fonte.isdigit():
-        fonte = int(fonte)
-
-    # Mantém o Mac e a tela acordados: dormindo, ele solta o iPhone.
-    subprocess.Popen(["caffeinate", "-di", "-w", str(os.getpid())])
-
-    cap = abrir(fonte)
-    if cap is None:
-        raise SystemExit(
-            "O Mac não está vendo o iPhone. Confira o cabo, bloqueie o "
-            "iPhone, espere 10 s e tente de novo." if fonte == "iphone"
-            else f"Não abriu a câmera: {fonte}")
-
+    cap = Camera(fonte)
     leitor = Leitor()
     historico = deque(maxlen=30)  # leituras dos últimos quadros
 
     fotos = Path(__file__).resolve().parent / "fotos"
     t0, frames = time.time(), 0
     fps = 0.0
-    print("Esperando a imagem da câmera...")
-    ultimo_ok = tentativa = time.time()
-    comecou = False
+    print("Q sai, S salva foto.")
 
     while True:
-        ok, frame = cap.read() if cap is not None else (False, None)
-        if not ok:
-            agora = time.time()
-            if agora - ultimo_ok > DESISTE_S:
-                print(f"A câmera ficou {DESISTE_S} s sem mandar imagem.")
-                break
-            if agora - max(ultimo_ok, tentativa) > RECONECTA_S:
-                print("Sem imagem. Reconectando a câmera...")
-                if cap is not None:
-                    cap.release()
-                cap = abrir(fonte)
-                tentativa = time.time()
-                comecou = False
+        frame = cap.ler()
+        if frame is None:
             if cv2.waitKey(50) & 0xFF == ord("q"):
                 break
             continue
-        ultimo_ok = time.time()
-        if not comecou:
-            comecou = True
-            print(f"Rodando ({frame.shape[1]}x{frame.shape[0]}). "
-                  "Q sai, S salva foto.")
         if espelhar:
             frame = cv2.flip(frame, 1)
 
@@ -159,8 +94,7 @@ def main():
                         original)
             print("foto:", nome)
 
-    if cap is not None:
-        cap.release()
+    cap.fechar()
     cv2.destroyAllWindows()
 
 
