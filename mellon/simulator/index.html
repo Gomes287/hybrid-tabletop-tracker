@@ -149,7 +149,8 @@
     else {
       if (state.bridges.gm === 0) out.push(['bad', '<b>Sessão do mestre desconectada.</b> Abra o Roll20 como mestre neste Chrome; o Mellon conecta sozinho em alguns segundos. Primeira vez neste navegador? <a href="/mellon.user.js" target="_blank">Instale o script Mellon</a> (requer a extensão Tampermonkey).']);
       if (state.bridges.table === 0) out.push(['info', 'Sessão da mesa desconectada. No computador da mesa, abra a campanha com <b>Launch as player</b>.']);
-      if (state.bridges.gm > 1) out.push(['info', `Há ${state.bridges.gm} abas de mestre abertas; só a mais recente é usada.`]);
+      if (state.tableHasGmPermission) out.push(['bad', '<b>A sessão da mesa está com permissão de mestre.</b> A projeção pode mostrar informação privada. A vista da mesa está bloqueada: abra a mesa com <b>Launch as player</b> (de preferência com a conta da mesa).']);
+      if (state.bridges.gm > 1) out.push(['bad', `<b>Há ${state.bridges.gm} sessões de mestre conectadas.</b> Se uma delas for a projeção da mesa, ela está mostrando informação privada do mestre. A mesa deve entrar com <b>Launch as player</b>.`]);
     }
     $('banners').innerHTML = out.map(([k, h]) => `<div class="banner ${k}">${h}</div>`).join('');
   }

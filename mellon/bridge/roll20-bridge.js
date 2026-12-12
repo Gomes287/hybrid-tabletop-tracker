@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.1';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -284,6 +284,8 @@
           return send({ type: 'VIEWPORT_STATE', ...observeViewport(win) });
         }
         if (role === 'table' && message.type === 'RECONCILE_VIEWPORT') {
+          // A projection with GM permissions could show GM-only content.
+          if (win.is_gm === true) fail('TABLE_HAS_GM_PERMISSION', 'the table display must use a player session');
           return send({ type: 'VIEWPORT_RECONCILED', ...reconcileViewport(win, message) });
         }
         fail('INVALID_MESSAGE', `unsupported ${message.type} for role ${role}`);
@@ -298,7 +300,7 @@
       state.socket = socket;
       socket.addEventListener('open', () => {
         log(`connected as ${role}`);
-        send({ type: 'HELLO', role, version: VERSION });
+        send({ type: 'HELLO', role, version: VERSION, isGm: win.is_gm === true });
         checkPage(true);
       });
       socket.addEventListener('message', handleMessage);

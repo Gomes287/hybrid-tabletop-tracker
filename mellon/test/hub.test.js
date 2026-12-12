@@ -134,7 +134,25 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.1\.0/);
+  assert.match(text, /@version\s+1\.2\.1/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
+});
+
+test('hub blocks viewport commands when the table session has GM permission', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const tbl = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { tbl.close(); ui.close(); });
+  tbl.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: true });
+  tbl.sendJson({ type: 'VIEWPORT_STATE', pageId: 'p1', effectiveCellSize: 70, observedXCells: 0, observedYCells: 0 });
+  await ui.next((m) => m.type === 'STATE' && m.tableHasGmPermission === true);
+  ui.sendJson({ type: 'VIEWPORT_PAN', dxCells: 1, dyCells: 0 });
+  const err = await ui.next((m) => m.type === 'ERROR');
+  assert.equal(err.code, 'TABLE_HAS_GM_PERMISSION');
+  assert.equal(tbl.inbox.filter((m) => m.type === 'RECONCILE_VIEWPORT').length, 0);
+  assert.deepEqual([hub.snapshot().viewport.desired.xCells], [0], 'blocked pan does not change desired state');
 });

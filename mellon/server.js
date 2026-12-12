@@ -82,6 +82,7 @@ function createHub({ log = console.log } = {}) {
       type: 'STATE',
       ...engine.getState(),
       bridges: { gm: bridges.gm.length, table: bridges.table.length },
+      tableHasGmPermission: Boolean(active('table') && active('table').isGm),
       viewport: { ...viewport.getStatus(), observedRaw: viewportObserved },
       lastBridgeError,
     };
@@ -90,7 +91,14 @@ function createHub({ log = console.log } = {}) {
   function broadcastUi(message) { sendTo(uis, message); }
   function pushState() { broadcastUi(snapshot()); }
 
+  function assertTableSafe() {
+    if (active('table') && active('table').isGm) {
+      throw new MellonError('TABLE_HAS_GM_PERMISSION', 'the table display must use a player session');
+    }
+  }
+
   function reconcileViewport() {
+    assertTableSafe();
     const desired = viewport.requireDesired();
     const n = toActive('table', {
       type: 'RECONCILE_VIEWPORT',
@@ -108,6 +116,7 @@ function createHub({ log = console.log } = {}) {
       case 'HELLO':
         if (message.role !== 'gm' && message.role !== 'table') return;
         ws.role = message.role;
+        ws.isGm = message.isGm === true;
         bridges[message.role] = bridges[message.role].filter((b) => b !== ws).concat(ws);
         record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version, tabs: bridges[message.role].length });
         break;
@@ -162,10 +171,12 @@ function createHub({ log = console.log } = {}) {
         toActive('table', { type: 'RESYNC' });
         break;
       case 'VIEWPORT_PAN':
+        assertTableSafe();
         viewport.panViewport(message.dxCells, message.dyCells);
         reconcileViewport();
         break;
       case 'VIEWPORT_SET': {
+        assertTableSafe();
         const d = viewport.requireDesired();
         viewport.setViewport(d.pageId, message.xCells, message.yCells);
         reconcileViewport();
@@ -221,6 +232,7 @@ function start({ port = PORT } = {}) {
   };
   const server = http.createServer((req, res) => {
     if (req.url.split('?')[0] === '/mellon.user.js') {
+      console.log(JSON.stringify({ t: new Date().toISOString(), event: 'USERSCRIPT_SERVED', ua: String(req.headers['user-agent'] || '').slice(0, 40) }));
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': 'https://app.roll20.net', 'access-control-allow-private-network': 'true' });
       return res.end(buildUserscript(port === 0 ? server.address().port : port));
     }
@@ -262,11 +274,13 @@ function buildUserscript(port) {
 // @match        https://app.roll20.net/editor/*
 // @match        https://app.roll20.net/editor
 // @grant        none
+// @sandbox      raw
 // @noframes
 // @run-at       document-idle
 // @updateURL    ${url}
 // @downloadURL  ${url}
 // ==/UserScript==
+console.log('[MELLON] userscript loaded; Campaign visible:', typeof window.Campaign !== 'undefined');
 window.MELLON_DEFER = true;
 ${source}
 window.MellonBridgeAPI.autoInstall(window);
