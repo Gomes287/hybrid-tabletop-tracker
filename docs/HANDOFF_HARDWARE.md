@@ -121,6 +121,9 @@ ws://127.0.0.1:8765/ui
     `ERROR NO_TABLE_ORIGIN`.
   - O tamanho da grade visível (`cols`, `rows`) está no estado do hub:
     `STATE.calibration.display.origin`.
+- **Centralizar a mesa num token:** o painel tem ◎ em cada miniatura (aba
+  Miniaturas) e, na aba Jogo, a lista "◎ Centralizar" com qualquer token da
+  página. Por WebSocket: `{"type":"CENTER_TABLE","tokenId":"…"}`.
 - Miniaturas maiores (2×2, 3×3, 4×4): a casa enviada é a **superior
   esquerda**.
 - O hardware nunca fala direto com o Roll20.
