@@ -51,6 +51,18 @@ marcadores): os 3 lidos juntos. IDs 02 e 03 em 93 a 100%; ID 01 de 3 a 83%.
 **12/12/2026, marcador 05 plano sobre a película** (sem base): 05, 02 e 03 em
 **100%** dos quadros, 21 fps. O 01, recuado na base, não foi lido.
 
+**12/12/2026, rotação do iPhone:** como câmera do Mac (Continuidade) a imagem
+gira sozinha e não achamos como travar. Com o **Lantern + Bloqueio de
+Orientação** parou de girar (RTSP, 720 × 1280).
+
+**12/12/2026, primeira mesa completa** (`visao/mesa.py`): peça no vidro → token
+no Roll20, funcionando (confirmado pelo Pedro). Registro: 6 colocações e 6
+levantadas do marcador 05 (Goblin), na ordem. Só a película da direita.
+
+Folga da grade marcada com cliques, medida no token projetado: **0 casa** no
+comprimento e **0,28 casa (≈ 7 mm)** na altura, perto do centro da imagem.
+Próximo passo: calibrar os cantos sozinho, com marcadores projetados.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
