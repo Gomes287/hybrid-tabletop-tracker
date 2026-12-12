@@ -32,6 +32,15 @@ só o 02 foi lido. Lado dos marcadores ≈ 60 px. Contraste do 03: 54,6 na
 película da direita (foto 1) e 17,0 na da esquerda (foto 2). Conclusão: a
 correção por software sozinha é frágil; testar a película **em cima** do vidro.
 
+**12/12/2026, terceira foto: vidro virado, película EM CIMA** (marcador
+encostado na película; iPhone na posição da segunda foto; luz ambiente
+apagada): marcadores nítidos, lado ≈ 45 px. Ao vivo: ID 03 em **100%** e ID 01
+em **93%** dos quadros. ID 02 não lido: está no reflexo da lente do projetor,
+que agora aparece no vidro liso de baixo.
+- Conclusão: **película em cima**. A correção de borrão foi retirada do leitor.
+- Pendente: tirar o reflexo do vidro mudando a posição da câmera.
+- ID 17 retirado de uso: manchas foram lidas como 17 em algumas análises.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
