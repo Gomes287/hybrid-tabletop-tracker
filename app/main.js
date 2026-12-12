@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, shell } = require('electron');
 
 // Stable identity: dev runs and the packaged Mellon.app share one profile
 // (~/Library/Application Support/Mellon), so logins survive packaging.
@@ -117,34 +117,75 @@ function roll20Window({ role, partition, bounds, fullscreen }) {
   return win;
 }
 
-app.whenReady().then(() => {
-  start({ port: PORT });
+const windows = { panel: null, gm: null, table: null };
+let layout = null;
 
+function computeLayout() {
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
   const projector = displays.find((d) => d.id !== primary.id) || null;
   const wa = primary.workArea;
+  const panelWidth = Math.max(640, Math.round(wa.width * 0.42));
+  const right = { x: wa.x + panelWidth, width: wa.width - panelWidth };
   log('displays', displays.length, projector ? 'projector found' : 'single display');
-
-  const panel = new BrowserWindow({
-    x: wa.x, y: wa.y, width: 520, height: wa.height,
-    title: 'Mellon — Painel', autoHideMenuBar: true,
-  });
-  panel.loadURL(`http://127.0.0.1:${PORT}`);
-
-  roll20Window({
-    role: 'gm',
-    partition: 'persist:mellon-gm',
-    bounds: { x: wa.x + 520, y: wa.y, width: wa.width - 520, height: Math.round(wa.height * 0.6) },
-  });
-  roll20Window({
-    role: 'table',
-    partition: 'persist:mellon-table',
-    bounds: projector
+  return {
+    panel: { x: wa.x, y: wa.y, width: panelWidth, height: wa.height },
+    gm: { ...right, y: wa.y, height: projector ? wa.height : Math.round(wa.height * 0.6) },
+    table: projector
       ? projector.bounds
-      : { x: wa.x + 520, y: wa.y + Math.round(wa.height * 0.6), width: wa.width - 520, height: Math.round(wa.height * 0.4) },
-    fullscreen: Boolean(projector),
+      : { ...right, y: wa.y + Math.round(wa.height * 0.6), height: Math.round(wa.height * 0.4) },
+    projector: Boolean(projector),
+  };
+}
+
+function openRole(role) {
+  if (role === 'gm') {
+    windows.gm = roll20Window({ role: 'gm', partition: 'persist:mellon-gm', bounds: layout.gm });
+  } else {
+    windows.table = roll20Window({
+      role: 'table', partition: 'persist:mellon-table', bounds: layout.table, fullscreen: layout.projector,
+    });
+  }
+  return windows[role];
+}
+
+// Only the Mellon panel page may call the app API.
+const fromPanel = (event) => (event.senderFrame?.url || '').startsWith(`http://127.0.0.1:${PORT}/`);
+ipcMain.handle('mellon:show', (event, role) => {
+  if (!fromPanel(event) || !['gm', 'table'].includes(role)) return false;
+  const win = windows[role] && !windows[role].isDestroyed() ? windows[role] : openRole(role);
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return true;
+});
+ipcMain.handle('mellon:status', (event) => {
+  if (!fromPanel(event)) return null;
+  const info = (w) => (w && !w.isDestroyed() ? { open: true, url: w.webContents.getURL() } : { open: false });
+  return { gm: info(windows.gm), table: info(windows.table), campaignId: readConfig().campaignId || null, projector: layout.projector };
+});
+ipcMain.handle('mellon:forget-campaign', (event) => {
+  if (!fromPanel(event)) return false;
+  saveConfig({ campaignId: null });
+  for (const role of ['gm', 'table']) {
+    const w = windows[role];
+    if (w && !w.isDestroyed()) w.loadURL(ROLL20_HOME);
+  }
+  return true;
+});
+
+app.whenReady().then(() => {
+  start({ port: PORT });
+  layout = computeLayout();
+  windows.panel = new BrowserWindow({
+    ...layout.panel,
+    title: 'Mellon', autoHideMenuBar: true, backgroundColor: '#14161a',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
+  windows.panel.loadURL(`http://127.0.0.1:${PORT}/`);
+  windows.panel.on('closed', () => app.quit());
+  openRole('gm');
+  openRole('table');
 });
 
 app.on('window-all-closed', () => app.quit());

@@ -12,7 +12,7 @@ RES="$OUT/Contents/Resources"
 APPDIR="$RES/app"
 rm -f "$RES/default_app.asar"
 mkdir -p "$APPDIR"
-ditto "$ROOT/app/main.js" "$APPDIR/app/main.js"
+for f in main.js preload.js; do ditto "$ROOT/app/$f" "$APPDIR/app/$f"; done
 ditto "$ROOT/mellon" "$APPDIR/mellon" && rm -rf "$APPDIR/mellon/test"
 for d in logical-viewport grid-footprint; do ditto "$ROOT/spikes/$d" "$APPDIR/spikes/$d"; done
 ditto "$ROOT/node_modules/ws" "$APPDIR/node_modules/ws"
