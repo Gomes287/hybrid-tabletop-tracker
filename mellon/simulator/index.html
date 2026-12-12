@@ -38,6 +38,11 @@
   #log { font:11px/1.35 ui-monospace, monospace; max-height:220px; overflow:auto; white-space:pre-wrap; color:var(--dim); }
   #err { color:var(--bad); min-height:1.2em; }
   .dim { color:var(--dim); font-size:12px; }
+  #banners { padding:0 12px; }
+  .banner { margin-top:10px; padding:10px 12px; border-radius:8px; border:1px solid; }
+  .banner.bad { border-color:var(--bad); background:#3a1d1d; }
+  .banner.info { border-color:var(--info); background:#1b2a3d; }
+  .banner a { color:#fff; }
 </style>
 </head>
 <body>
@@ -48,6 +53,7 @@
   <span id="table" class="pill off">Roll20 mesa</span>
   <span id="page" class="pill">página —</span>
 </header>
+<div id="banners"></div>
 <main>
   <section class="panel">
     <h2>Mesa física simulada</h2>
@@ -102,7 +108,7 @@
   function connect() {
     ws = new WebSocket(`ws://${location.host}/ui`);
     ws.onopen = () => setPill('hub', true, 'hub');
-    ws.onclose = () => { setPill('hub', false, 'hub offline'); setTimeout(connect, 1500); };
+    ws.onclose = () => { setPill('hub', false, 'hub offline'); state = null; renderBanners(); setTimeout(connect, 1500); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === 'STATE') { state = m; render(); }
@@ -137,7 +143,19 @@
   }
   const cellEl = (x, y) => (x >= 0 && y >= 0 && x < COLS && y < ROWS) ? $('grid').children[y * COLS + x] : null;
 
+  function renderBanners() {
+    const out = [];
+    if (!state) out.push(['bad', 'Mellon desligado. Dê dois cliques em <b>Mellon.command</b> na pasta do projeto.']);
+    else {
+      if (state.bridges.gm === 0) out.push(['bad', '<b>Sessão do mestre desconectada.</b> Abra o Roll20 como mestre neste Chrome; o Mellon conecta sozinho em alguns segundos. Primeira vez neste navegador? <a href="/mellon.user.js" target="_blank">Instale o script Mellon</a> (requer a extensão Tampermonkey).']);
+      if (state.bridges.table === 0) out.push(['info', 'Sessão da mesa desconectada. No computador da mesa, abra a campanha com <b>Launch as player</b>.']);
+      if (state.bridges.gm > 1) out.push(['info', `Há ${state.bridges.gm} abas de mestre abertas; só a mais recente é usada.`]);
+    }
+    $('banners').innerHTML = out.map(([k, h]) => `<div class="banner ${k}">${h}</div>`).join('');
+  }
+
   function render() {
+    renderBanners();
     setPill('gm', state.bridges.gm > 0, state.bridges.gm > 0 ? 'Roll20 mestre ✓' : 'Roll20 mestre ✗');
     setPill('table', state.bridges.table > 0, state.bridges.table > 0 ? 'Roll20 mesa ✓' : 'Roll20 mesa ✗');
     $('page').textContent = state.page ? `página ${state.page.pageId.slice(0, 8)}… · célula ${+state.page.effectiveCellSize.toFixed(4)} px` : 'página —';

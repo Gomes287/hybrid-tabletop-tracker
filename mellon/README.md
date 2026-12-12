@@ -27,12 +27,28 @@ npm install
 npm run mellon
 ```
 
-Open `http://127.0.0.1:8765` for the simulator. In the Roll20 tab console:
+Or double-click `Mellon.command` at the repository root (starts the hub and
+opens the panel). Day-to-day usage in Portuguese: [COMO_USAR.md](../COMO_USAR.md).
+
+**Automatic bridge (recommended):** install `http://127.0.0.1:8765/mellon.user.js`
+once with Tampermonkey. Every Roll20 editor tab then connects by itself after
+Roll20 finishes loading, and after every refresh. The role is detected from
+`is_gm`: the GM session becomes `gm`, a "Launch as player" session becomes
+`table`. Remote players never run the bridge.
+
+Only the most recent bridge of each role is active; extra tabs are ignored so
+a command is never applied twice, and closing the active tab promotes the
+previous one with a resync.
+
+Manual fallback, in the Roll20 tab console:
 
 ```js
-window.MELLON_ROLE = 'gm'; // or 'table' in the Table View session
 (0, eval)(await fetch('http://127.0.0.1:8765/bridge.js').then(r => r.text()));
 ```
+
+Finding (2026-12-12): Roll20 remembers the last launch mode **per account**.
+With one account for both GM and table, reloading the GM tab reopened it as a
+player (`is_gm=false`). Use a separate Roll20 account for the table display.
 
 Bindings persist in `mellon-data/bindings.json` (gitignored).
 
