@@ -43,6 +43,9 @@ def main():
     fps = 0.0
     print("Q sai, S salva foto.")
 
+    # janela ajustável: a imagem em pé não cabe na tela do Mac
+    cv2.namedWindow("Mellon - teste por baixo do vidro",
+                    cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     while True:
         frame = cap.ler()
         if frame is None:

@@ -65,7 +65,7 @@ def main():
             if len(cantos) == 4:
                 ARQ_CANTOS.write_text(json.dumps(cantos))
 
-    cv2.namedWindow(JANELA)
+    cv2.namedWindow(JANELA, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     cv2.setMouseCallback(JANELA, clique)
 
     def mandar(ev):
