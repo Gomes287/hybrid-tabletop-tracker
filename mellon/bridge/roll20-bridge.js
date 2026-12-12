@@ -13,11 +13,16 @@
   'use strict';
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  if (root && root.Campaign) api.install(root, { role: root.MELLON_ROLE || 'gm' });
+  if (root) root.MellonBridgeAPI = api;
+  // Manual console injection installs immediately; the userscript sets
+  // MELLON_DEFER and calls api.autoInstall() once Roll20 is ready.
+  if (root && root.Campaign && !root.MELLON_DEFER) {
+    api.install(root, { role: root.MELLON_ROLE || api.detectRole(root) });
+  }
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -321,5 +326,36 @@
     return win[BRIDGE_KEY];
   }
 
-  return { VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, install };
+  // The GM session moves tokens; any non-GM session with the bridge is the
+  // table display ("Launch as player"). Remote players never run the bridge.
+  function detectRole(win) {
+    return win.is_gm === true ? 'gm' : 'table';
+  }
+
+  function isRoll20Ready(win) {
+    const c = win.Campaign;
+    const page = c && c.engine && c.engine.page;
+    return Boolean(page && page.attributes && typeof win.is_gm === 'boolean' &&
+      page.thegraphics && Array.isArray(page.thegraphics.models));
+  }
+
+  // Waits for the Roll20 editor to finish loading, then installs with the
+  // detected role. Gives up silently after maxWaitMs (not a Roll20 editor).
+  function autoInstall(win, { pollMs = 500, maxWaitMs = 120000, every = setInterval } = {}) {
+    const startedAt = Date.now();
+    const timer = every(() => {
+      if (isRoll20Ready(win)) {
+        clearInterval(timer);
+        install(win, { role: win.MELLON_ROLE || detectRole(win) });
+      } else if (Date.now() - startedAt > maxWaitMs) {
+        clearInterval(timer);
+      }
+    }, pollMs);
+    return timer;
+  }
+
+  return {
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport,
+    install, detectRole, isRoll20Ready, autoInstall,
+  };
 });

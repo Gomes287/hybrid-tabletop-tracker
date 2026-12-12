@@ -96,3 +96,45 @@ test('cross-site WebSocket origins are rejected', () => {
   assert.equal(isAllowedOrigin('ui', 'https://evil.example'), false);
   assert.equal(isAllowedOrigin('ui', undefined), true);
 });
+
+test('only the newest bridge per role is active; a second GM tab never double-applies', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const tok = { id: 'gob2', name: 'Goblin2', layer: 'objects', pageId: 'p1', left: 1000, top: 840, width: 80, height: 80 };
+  const a = await open(`ws://127.0.0.1:${port}/bridge`);
+  const b = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { a.close(); b.close(); ui.close(); });
+  for (const br of [a, b]) {
+    br.sendJson({ type: 'HELLO', role: 'gm', version: 'test' });
+    br.sendJson({ type: 'PAGE_STATE', pageId: 'p1', effectiveCellSize: 80 });
+    br.sendJson({ type: 'TOKENS_SNAPSHOT', pageId: 'p1', tokens: [tok] });
+  }
+  await ui.next((m) => m.type === 'STATE' && m.bridges.gm === 2 && m.tokens.length === 1);
+  ui.sendJson({ type: 'BIND', miniatureId: 'm9', tokenId: 'gob2' });
+  await ui.next((m) => m.type === 'STATE' && m.miniatures.some((x) => x.id === 'm9'));
+  ui.sendJson({ type: 'PLACE', miniatureId: 'm9', gridX: 3, gridY: 4 });
+  await b.next((m) => m.type === 'MOVE_TOKEN');
+  // the inactive tab sees the change as a plain Roll20 move; it must be ignored
+  a.sendJson({ type: 'TOKEN_CHANGED', origin: 'roll20', token: { ...tok, left: 280, top: 360 } });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(a.inbox.filter((m) => m.type === 'MOVE_TOKEN').length, 0);
+  const s = hub.snapshot().miniatures.find((x) => x.id === 'm9');
+  assert.equal(s.sync, 'PENDING');
+  // closing the active tab promotes the other one and asks it to resync
+  b.close();
+  await a.next((m) => m.type === 'RESYNC');
+});
+
+test('userscript embeds the bridge and auto-installs', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  t.after(() => { hub.close(); server.close(); });
+  const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
+  assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
+  assert.match(text, /@version\s+1\.1\.0/);
+  assert.match(text, /MELLON_DEFER = true/);
+  assert.match(text, /autoInstall\(window\)/);
+});

@@ -35,7 +35,15 @@ function saveBindings(bindings) {
 }
 
 function createHub({ log = console.log } = {}) {
-  const bridges = { gm: new Set(), table: new Set() };
+  // Several tabs may run the bridge (e.g. the GM opens a second tab). Only the
+  // most recent bridge of each role is active; the others are ignored, so a
+  // command is never applied twice and no echo is misread as a remote move.
+  const bridges = { gm: [], table: [] };
+  const active = (role) => bridges[role][bridges[role].length - 1] || null;
+  const toActive = (role, message) => {
+    const ws = active(role);
+    return ws ? sendTo([ws], message) : 0;
+  };
   const uis = new Set();
   const recentLog = [];
   let viewport = new LogicalViewport();
@@ -61,7 +69,7 @@ function createHub({ log = console.log } = {}) {
 
   const engine = new MellonEngine({
     bindings: loadBindings(),
-    send: (message) => sendTo(bridges.gm, message),
+    send: (message) => toActive('gm', message),
     onEvent: (event) => {
       if (event.type === 'BOUND' || event.type === 'UNBOUND') saveBindings(engine.getBindings());
       record({ event: event.type, miniature: event.miniature && event.miniature.id, sync: event.miniature && event.miniature.sync, commandId: event.commandId });
@@ -73,7 +81,7 @@ function createHub({ log = console.log } = {}) {
     return {
       type: 'STATE',
       ...engine.getState(),
-      bridges: { gm: bridges.gm.size, table: bridges.table.size },
+      bridges: { gm: bridges.gm.length, table: bridges.table.length },
       viewport: { ...viewport.getStatus(), observedRaw: viewportObserved },
       lastBridgeError,
     };
@@ -84,7 +92,7 @@ function createHub({ log = console.log } = {}) {
 
   function reconcileViewport() {
     const desired = viewport.requireDesired();
-    const n = sendTo(bridges.table, {
+    const n = toActive('table', {
       type: 'RECONCILE_VIEWPORT',
       pageId: desired.pageId,
       desiredXCells: desired.xCells,
@@ -95,12 +103,13 @@ function createHub({ log = console.log } = {}) {
   }
 
   function handleBridgeMessage(ws, message) {
+    if (message.type !== 'HELLO' && ws.role && active(ws.role) !== ws) return;
     switch (message.type) {
       case 'HELLO':
         if (message.role !== 'gm' && message.role !== 'table') return;
         ws.role = message.role;
-        bridges[message.role].add(ws);
-        record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version });
+        bridges[message.role] = bridges[message.role].filter((b) => b !== ws).concat(ws);
+        record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version, tabs: bridges[message.role].length });
         break;
       case 'PAGE_STATE':
         if (ws.role === 'gm') engine.setPage(message);
@@ -149,8 +158,8 @@ function createHub({ log = console.log } = {}) {
       case 'PLACE': engine.place(message.miniatureId, message.gridX, message.gridY); break;
       case 'LIFT': engine.lift(message.miniatureId); break;
       case 'RESYNC':
-        sendTo(bridges.gm, { type: 'RESYNC' });
-        sendTo(bridges.table, { type: 'RESYNC' });
+        toActive('gm', { type: 'RESYNC' });
+        toActive('table', { type: 'RESYNC' });
         break;
       case 'VIEWPORT_PAN':
         viewport.panViewport(message.dxCells, message.dyCells);
@@ -189,8 +198,10 @@ function createHub({ log = console.log } = {}) {
     ws.on('close', () => {
       if (kind === 'ui') { uis.delete(ws); return; }
       if (ws.role) {
-        bridges[ws.role].delete(ws);
-        if (ws.role === 'gm' && bridges.gm.size === 0) engine.bridgeDisconnected();
+        const wasActive = active(ws.role) === ws;
+        bridges[ws.role] = bridges[ws.role].filter((b) => b !== ws);
+        if (ws.role === 'gm' && wasActive) engine.bridgeDisconnected();
+        if (wasActive) toActive(ws.role, { type: 'RESYNC' }); // promote the previous tab
         record({ event: 'BRIDGE_DISCONNECTED', role: ws.role });
         pushState();
       }
@@ -209,6 +220,10 @@ function start({ port = PORT } = {}) {
     '/bridge.js': [path.join(__dirname, 'bridge', 'roll20-bridge.js'), 'text/javascript; charset=utf-8'],
   };
   const server = http.createServer((req, res) => {
+    if (req.url.split('?')[0] === '/mellon.user.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': 'https://app.roll20.net', 'access-control-allow-private-network': 'true' });
+      return res.end(buildUserscript(port === 0 ? server.address().port : port));
+    }
     const entry = files[req.url.split('?')[0]];
     if (!entry) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, {
@@ -229,6 +244,33 @@ function start({ port = PORT } = {}) {
     console.log(`Mellon hub on http://${HOST}:${port}  (simulator: open this URL)`);
   });
   return { server, hub };
+}
+
+// Tampermonkey userscript: installs once, then the bridge starts by itself in
+// every Roll20 editor tab of this browser (GM tab -> gm, "Launch as player"
+// tab -> table). The bridge source is embedded so no eval/fetch is needed in
+// the page, and Tampermonkey picks up new versions from the hub.
+function buildUserscript(port) {
+  const source = fs.readFileSync(path.join(__dirname, 'bridge', 'roll20-bridge.js'), 'utf8');
+  const version = (source.match(/const VERSION = '([^']+)'/) || [])[1] || '0.0.0';
+  const url = `http://127.0.0.1:${port}/mellon.user.js`;
+  return `// ==UserScript==
+// @name         Mellon Roll20 bridge
+// @namespace    mellon
+// @version      ${version}
+// @description  Connects this Roll20 tab to the local Mellon hub automatically.
+// @match        https://app.roll20.net/editor/*
+// @match        https://app.roll20.net/editor
+// @grant        none
+// @noframes
+// @run-at       document-idle
+// @updateURL    ${url}
+// @downloadURL  ${url}
+// ==/UserScript==
+window.MELLON_DEFER = true;
+${source}
+window.MellonBridgeAPI.autoInstall(window);
+`;
 }
 
 // Browsers let any website open ws://127.0.0.1. Only Roll20 may act as a

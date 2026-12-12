@@ -125,3 +125,23 @@ test('table role does not accept token commands', () => {
   assert.equal(sockets[0].sent.at(-1).type, 'BRIDGE_ERROR');
   b.stop();
 });
+
+test('role is detected from is_gm: GM tab = gm, player-launched tab = table', () => {
+  const { detectRole } = require('../bridge/roll20-bridge');
+  assert.equal(detectRole({ is_gm: true }), 'gm');
+  assert.equal(detectRole({ is_gm: false }), 'table');
+});
+
+test('autoInstall waits for Roll20 readiness, then installs once', () => {
+  const { autoInstall } = require('../bridge/roll20-bridge');
+  const { win, sockets } = fakeWindow();
+  let tickFn;
+  autoInstall(win, { every: (fn) => { tickFn = fn; return 1; } });
+  tickFn();
+  assert.equal(sockets.length, 0, 'is_gm unknown yet');
+  win.is_gm = true;
+  tickFn();
+  assert.equal(sockets.length, 1);
+  assert.equal(win.__MellonBridge.role, 'gm');
+  win.__MellonBridge.stop();
+});
