@@ -165,6 +165,10 @@ function openMain() {
   win.contentView.addChildView(views.gm);
   layoutMain();
   win.on('resize', layoutMain);
+  win.on('enter-full-screen', layoutMain);
+  win.on('leave-full-screen', layoutMain);
+  // Opens in full screen: its own Space, unaffected by Stage Manager.
+  setTimeout(() => { if (!win.isDestroyed()) win.setFullScreen(true); }, 400);
   win.on('closed', () => app.quit());
   views.panel.webContents.loadURL(`http://127.0.0.1:${PORT}/`);
   setupRoll20(views.gm.webContents, 'gm');
