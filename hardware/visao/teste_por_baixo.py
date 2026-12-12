@@ -12,10 +12,13 @@ Mostra na tela, para cada marcador: ID e tamanho em pixels (lado médio).
 Abaixo de uns 20 px a leitura fica instável.
 
 Uso:
+  python3 hardware/visao/teste_por_baixo.py iphone   (iPhone ligado ao Mac)
   python3 hardware/visao/teste_por_baixo.py rtsp://IP:8554/live   (iPhone/Lantern)
   python3 hardware/visao/teste_por_baixo.py 0                     (webcam USB)
 Teclas: Q sai, S salva uma foto em hardware/visao/fotos/.
 """
+import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -24,11 +27,31 @@ import cv2
 import numpy as np
 
 
+ESPERA_S = 15  # o iPhone pode demorar a mandar o primeiro quadro
+
+
+def indice_iphone():
+    """Índice do iPhone no OpenCV, que ordena as câmeras pelo Unique ID."""
+    saida = subprocess.run(["system_profiler", "SPCameraDataType", "-json"],
+                           capture_output=True, text=True).stdout
+    cams = sorted(json.loads(saida).get("SPCameraDataType", []),
+                  key=lambda c: c.get("spcamera_unique-id", ""))
+    for i, c in enumerate(cams):
+        if "iphone" in (c.get("_name", "")
+                        + c.get("spcamera_model-id", "")).lower():
+            return i
+    raise SystemExit("O Mac não está vendo o iPhone. Confira o cabo, "
+                     "bloqueie o iPhone, espere 10 s e tente de novo.")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     espelhar = "--espelhar" in sys.argv
     fonte = args[0] if args else "rtsp://192.168.10.107:8554/live"
-    fonte = int(fonte) if fonte.isdigit() else fonte
+    if fonte.lower() == "iphone":
+        fonte = indice_iphone()
+        print(f"iPhone encontrado (câmera {fonte}).")
+    fonte = int(fonte) if str(fonte).isdigit() else fonte
 
     cap = cv2.VideoCapture(fonte, cv2.CAP_FFMPEG) if isinstance(fonte, str) \
         else cv2.VideoCapture(fonte)
@@ -43,13 +66,22 @@ def main():
     fotos = Path(__file__).resolve().parent / "fotos"
     t0, frames = time.time(), 0
     fps = 0.0
-    print("Rodando. Q sai, S salva foto.")
+    print("Esperando a imagem da câmera...")
+    ultimo_ok, comecou = time.time(), False
 
     while True:
         ok, frame = cap.read()
         if not ok:
-            print("Frame perdido.")
-            break
+            if time.time() - ultimo_ok > ESPERA_S:
+                print(f"A câmera ficou {ESPERA_S} s sem mandar imagem.")
+                break
+            time.sleep(0.05)
+            continue
+        ultimo_ok = time.time()
+        if not comecou:
+            comecou = True
+            print(f"Rodando ({frame.shape[1]}x{frame.shape[0]}). "
+                  "Q sai, S salva foto.")
         if espelhar:
             frame = cv2.flip(frame, 1)
 
