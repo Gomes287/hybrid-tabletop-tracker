@@ -119,6 +119,7 @@ function createHub({ log = console.log } = {}) {
         break;
       }
       case 'TOKEN_REMOVED':
+        record({ event: 'TOKEN_REMOVED', tokenId: message.tokenId });
         engine.tokenRemoved(message.tokenId);
         pushState();
         break;

@@ -87,6 +87,10 @@ Bindings persist in `mellon-data/bindings.json` (gitignored).
 | Human mouse drag of the Goblin in Roll20 → exactly one `REMOTE_MOVE`, 0 commands back | ✅ |
 | Table role in a separate **player** session (`is_gm=false`, "Launch as player") alongside the GM bridge: pan +1,0 / 0,+2 observed exactly (1,0)/(1,2), restore idempotent | ✅ |
 | GM camera unchanged while the table session panned | ✅ |
+| Soak: 150 lift+place cycles every 3 s, each with 3 duplicate placements → 150 commands, 150 confirmations, 0 out of sync, 0 false remote | ✅ |
+| Bound token deleted by the GM in the Roll20 UI → `TOKEN_MISSING`, binding kept, nothing else affected | ✅ |
+| GM switches page (cell 80 → 70 page and back) → page, cell size and token snapshot followed, no token moved | ✅ |
+| Player ribbon moved to another page → table session followed (cell 70), viewport reset to the new page, exact pans, and back | ✅ |
 
 Finding: with browser zoom ≠ 1 Jumpgate quantizes the camera to screen
 pixels (~1.5 px residual at cell 80). The SPIKE 004 epsilon of 0.01 cells never
@@ -94,7 +98,7 @@ converged, so the core uses 0.05 cells.
 
 ### Still to validate
 
-- Page switch while connected; token deletion in the UI; long session soak.
+- Multi-hour soak and Roll20 network drops (browser offline) are not yet exercised.
 - Hex/gridless grids and non-zero grid offset remain unsupported.
 
 ## Tests
