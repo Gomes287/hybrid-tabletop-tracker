@@ -14,7 +14,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="ajuda">F tela cheia · digite a medida A→B em mm + Enter · G mostra/esconde o vidro · H esconde esta ajuda</div>
+<div id="ajuda">F tela cheia · digite a medida A→B em mm + Enter · ← → ajuste fino do tracejado · G mostra/esconde o vidro · H esconde esta ajuda</div>
 <script>
 // Tela de ajuste do protótipo: foco, centro, esquadro, espelhamento e
 // tamanho da imagem. Medidas do vidro do protótipo:
@@ -102,6 +102,12 @@ addEventListener('keydown', e => {
   else if (k === 'Enter' && Number(digitado) > 0) {
     larguraMm = 2 * Number(digitado);
     guardar.salvar(larguraMm); digitado = '';
+  }
+  else if ((k === 'ArrowLeft' || k === 'ArrowRight') && larguraMm > 0) {
+    // ajuste fino: ← estreita o tracejado, → alarga (1 mm; com Shift, 5 mm)
+    const passo = e.shiftKey ? 5 : 1;
+    larguraMm += k === 'ArrowLeft' ? passo : -passo;
+    guardar.salvar(larguraMm);
   }
   else if (k === 'f' || k === 'F') document.documentElement.requestFullscreen?.();
   else if (k === 'g' || k === 'G') mostrarVidro = !mostrarVidro;

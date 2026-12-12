@@ -21,6 +21,7 @@ Película: em cima / embaixo do vidro? ______  Altura do iPhone: ______
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
+| 12/12/2026 | ? | **290 mm** (imagem inteira cabe na largura do vidro; borda vermelha visível) | a conferir | Mac em monitor estendido 1280 × 720 (antes estava espelhado em 1470 × 956). Altura da imagem ≈ 163 mm (16:9), passa ~3 mm do vidro em cima e embaixo. Área de jogo: **11 × 6 casas** de 1" (≈ 112 px por casa). |
 
 ## Verificações feitas no computador
 - 12/12/2026: folha de marcadores gerada. Os 35 IDs (01–35) foram lidos
