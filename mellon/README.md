@@ -84,6 +84,9 @@ Bindings persist in `mellon-data/bindings.json` (gitignored).
 | Hub restart: bindings restored, bridge auto-reconnected, physical `UNKNOWN` | ✅ |
 | Viewport pan +1,0 / 0,+2 and idempotent restore (role table) | ✅ after epsilon fix |
 | Totals in session log: 2 commands, 2 confirmations, 1 remote move, 0 false remote | ✅ |
+| Human mouse drag of the Goblin in Roll20 → exactly one `REMOTE_MOVE`, 0 commands back | ✅ |
+| Table role in a separate **player** session (`is_gm=false`, "Launch as player") alongside the GM bridge: pan +1,0 / 0,+2 observed exactly (1,0)/(1,2), restore idempotent | ✅ |
+| GM camera unchanged while the table session panned | ✅ |
 
 Finding: with browser zoom ≠ 1 Jumpgate quantizes the camera to screen
 pixels (~1.5 px residual at cell 80). The SPIKE 004 epsilon of 0.01 cells never
@@ -91,10 +94,6 @@ converged, so the core uses 0.05 cells.
 
 ### Still to validate
 
-- A manual *drag* by a human in Roll20 (the test used a programmatic
-  `token.set` without `commandId`, which the bridge sees identically).
-- Table role in a **separate player session** (the test ran both roles in the
-  GM tab, one at a time).
 - Page switch while connected; token deletion in the UI; long session soak.
 - Hex/gridless grids and non-zero grid offset remain unsupported.
 
