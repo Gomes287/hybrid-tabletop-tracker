@@ -63,6 +63,10 @@ Folga da grade marcada com cliques, medida no token projetado: **0 casa** no
 comprimento e **0,28 casa (≈ 7 mm)** na altura, perto do centro da imagem.
 Próximo passo: calibrar os cantos sozinho, com marcadores projetados.
 
+**Calibração automática (tecla A), só em simulação:** 10 marcadores
+projetados, erro de 0,2 mm na grade; com 3 cobertos por peças, o mesmo erro.
+Falta medir na mesa real.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|

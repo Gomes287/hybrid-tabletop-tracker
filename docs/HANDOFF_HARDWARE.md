@@ -124,6 +124,10 @@ ws://127.0.0.1:8765/ui
 - **Centralizar a mesa num token:** o painel tem ◎ em cada miniatura (aba
   Miniaturas) e, na aba Jogo, a lista "◎ Centralizar" com qualquer token da
   página. Por WebSocket: `{"type":"CENTER_TABLE","tokenId":"…"}`.
+- **Marcadores de calibração (bridge 1.6.0):** `{"type":"SHOW_MARKERS",
+  "markers":[{"x","y","size","bits"}]}` cobre a mesa de branco e desenha os
+  marcadores; x, y e size são frações da **largura** da imagem. Lista vazia
+  apaga, e some sozinho em 30 s. Usado pela tecla A de `hardware/visao/mesa.py`.
 - Miniaturas maiores (2×2, 3×3, 4×4): a casa enviada é a **superior
   esquerda**.
 - O hardware nunca fala direto com o Roll20.

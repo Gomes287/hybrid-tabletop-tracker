@@ -2,14 +2,15 @@
 
   python3 hardware/visao/mesa.py iphone
 
-1. Clique nos 4 cantos da IMAGEM PROJETADA, na ordem em que você os vê
-   olhando a mesa por cima: superior esquerdo, superior direito, inferior
-   direito, inferior esquerdo. Fica salvo para a próxima vez.
+1. Aperte A: o Mellon projeta marcadores por alguns segundos e a grade se
+   ajusta sozinha. Fica salvo. Repita sempre que a câmera ou o projetor
+   saírem do lugar. (Plano B: tecla C e clique nos 4 cantos da imagem, vistos
+   por cima: sup. esquerdo, sup. direito, inf. direito, inf. esquerdo.)
 2. Confira se a casa mostrada em cada peça está certa.
 3. Aperte E para começar a mover os tokens (E de novo pausa).
 O marcador 01 é a miniatura mini-001, o 02 é a mini-002, e assim por diante.
 
-Teclas: E envia/pausa, C refaz os cantos, S salva foto, Q sai.
+Teclas: A calibra, E envia/pausa, C marca os cantos com cliques, S salva foto, Q sai.
 """
 import json
 import sys
@@ -19,6 +20,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import calibracao
 from camera import Camera
 from leitor import Leitor
 from mellon_ws import Mellon
@@ -58,9 +60,12 @@ def main():
         cantos = json.loads(ARQ_CANTOS.read_text())
     mesa = rastro = medida = None
     enviando = False
+    ignorar_ate = 0
+    calibrador, recado = None, (0, "", (0, 0, 0))
 
     def clique(evento, x, y, *_):
-        if evento == cv2.EVENT_LBUTTONDOWN and len(cantos) < 4:
+        if evento == cv2.EVENT_LBUTTONDOWN and len(cantos) < 4 \
+                and calibrador is None:
             cantos.append([x, y])
             if len(cantos) == 4:
                 ARQ_CANTOS.write_text(json.dumps(cantos))
@@ -98,9 +103,33 @@ def main():
         elif len(cantos) < 4:
             mesa = rastro = medida = None
 
-        achados = leitor.ler(frame)
-        if mesa:
-            posicoes = {i: mesa.casa(p) for i, p in achados.items()}
+        if calibrador:
+            achados = leitor.ler(frame, calibracao.IDS)
+            fim = calibrador.quadro(achados, casas_da_imagem(estado),
+                                    time.time()) if estado \
+                else (None, "o Mellon fechou")
+            if mellon.erro and mellon.erro[0] > calibrador.inicio:
+                fim = (None, "Mellon: " + mellon.erro[1][:50])
+            if fim:
+                mellon.enviar({"type": "SHOW_MARKERS", "markers": []})
+                if fim[0]:
+                    cantos[:] = fim[0]
+                    ARQ_CANTOS.write_text(json.dumps(cantos))
+                    recado = (time.time(), f"Calibrado com {calibrador.lidos}"
+                              f" marcadores, erro {fim[1]:.2f} casa",
+                              (0, 255, 0))
+                else:
+                    recado = (time.time(), "Nao calibrou: " + fim[1],
+                              (0, 0, 255))
+                print(recado[1])
+                calibrador = None
+                # o vídeo ainda mostra os marcadores por um instante
+                ignorar_ate = time.time() + calibracao.ASSENTAR_S
+            achados_mini = {}
+        else:
+            achados_mini = achados = leitor.ler(frame)
+        if mesa and not calibrador and time.time() > ignorar_ate:
+            posicoes = {i: mesa.casa(p) for i, p in achados_mini.items()}
             for ev in rastro.atualizar(posicoes, time.time()):
                 if enviando and mini_id(ev[1]) in vinculadas:
                     mandar(ev)
@@ -121,14 +150,19 @@ def main():
             cv2.polylines(frame, [p.round().astype(np.int32)], True, cor, 3)
             x, y = p.min(axis=0)
             casa = f" casa {casas[i][0]},{casas[i][1]}" if i in casas else ""
-            falta = "" if mini_id(i) in vinculadas else " (sem token)"
+            falta = "" if mini_id(i) in vinculadas or i in calibracao.IDS \
+                else " (sem token)"
             texto(frame, f"{i:02d}{casa}{falta}", x, y - 10, cor)
 
         for k, (x, y) in enumerate(cantos):
+            x, y = int(x), int(y)
             cv2.circle(frame, (x, y), 7, (0, 0, 255), -1)
             texto(frame, str(k + 1), x + 10, y - 8, (0, 0, 255))
-        if len(cantos) < 4:
-            aviso = f"Clique no canto {CANTOS[len(cantos)]} da imagem"
+        if calibrador:
+            aviso = f"CALIBRANDO... nao mexa ({calibrador.lidos} lidos)"
+            cor = (0, 255, 255)
+        elif len(cantos) < 4:
+            aviso = f"Aperte A. Ou clique: {CANTOS[len(cantos)]}"
             cor = (0, 255, 255)
         elif not mellon.conectado:
             aviso, cor = "Abra o Mellon.app", (0, 0, 255)
@@ -137,6 +171,8 @@ def main():
         else:
             aviso, cor = "So mostrando. E comeca a mover tokens", (0, 255, 255)
         texto(frame, aviso, 20, 40, cor, 1)
+        if time.time() - recado[0] < 8:
+            texto(frame, recado[1], 20, 120, recado[2], 0.7)
         if mellon.erro and time.time() - mellon.erro[0] < 5:
             texto(frame, "Mellon: " + mellon.erro[1][:80], 20, 80, (0, 0, 255))
 
@@ -144,10 +180,16 @@ def main():
         tecla = cv2.waitKey(1) & 0xFF
         if tecla == ord("q"):
             break
-        if tecla == ord("c"):
+        if tecla == ord("a") and mellon.conectado and not calibrador:
+            enviando = False
+            calibrador = calibracao.Calibrador()
+            mellon.enviar({"type": "SHOW_MARKERS",
+                           "markers": calibracao.marcadores()})
+        if tecla == ord("c") and not calibrador:
             cantos.clear()
             enviando = False
-        if tecla == ord("e") and mesa and mellon.conectado:
+        if tecla == ord("e") and mesa and mellon.conectado \
+                and not calibrador:
             enviando = not enviando
             if enviando:
                 for i, (c, r) in rastro.casas().items():

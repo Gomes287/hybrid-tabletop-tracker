@@ -14,6 +14,7 @@ const { MellonEngine, MellonError } = require('./engine');
 const { LogicalViewport } = require('../spikes/logical-viewport/logical-viewport');
 
 const HOST = '127.0.0.1';
+const MARKERS_MS = 30000;
 const PORT = Number(process.env.MELLON_PORT || 8765);
 const DATA_DIR = process.env.MELLON_DATA_DIR || path.join(__dirname, '..', 'mellon-data');
 const BINDINGS_FILE = path.join(DATA_DIR, 'bindings.json');
@@ -71,6 +72,12 @@ function createHub({ log = console.log } = {}) {
   let tableDisplay = null; // last TABLE_DISPLAY from the table bridge
   let ruler = false;
 
+  let markersTimer = null;
+  function isMarker(m) {
+    return Boolean(m) && [m.x, m.y, m.size].every((v) => Number.isFinite(v) && v >= 0 && v <= 1) && m.size > 0
+      && Array.isArray(m.bits) && m.bits.length > 0 && m.bits.length <= 10
+      && m.bits.every((row) => typeof row === 'string' && row.length === m.bits.length && /^[01]+$/.test(row));
+  }
   function scale() {
     if (!tableScreen || !tableScreen.width) return null;
     const pxPerMm = tableScreen.width / calibration.tableWidthMm;
@@ -307,6 +314,21 @@ function createHub({ log = console.log } = {}) {
         calibration = next;
         saveCalibration(calibration);
         pushScale();
+        break;
+      }
+      case 'SHOW_MARKERS': {
+        // Camera auto-calibration. Always clears itself: a camera program that
+        // dies mid-calibration must not leave the table white.
+        const markers = message.markers || [];
+        if (!Array.isArray(markers) || markers.length > 50 || !markers.every(isMarker)) {
+          throw new MellonError('INVALID_MARKERS', 'markers must be [{x, y, size, bits}]');
+        }
+        clearTimeout(markersTimer);
+        const sent = toActive('table', { type: 'TABLE_MARKERS', markers });
+        if (!markers.length) break;
+        if (!sent) throw new MellonError('NO_TABLE_VIEW', 'no Table View bridge connected');
+        markersTimer = setTimeout(() => toActive('table', { type: 'TABLE_MARKERS', markers: [] }), MARKERS_MS);
+        markersTimer.unref();
         break;
       }
       case 'SHOW_RULER': ruler = Boolean(message.show); pushScale(); break;

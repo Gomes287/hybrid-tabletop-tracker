@@ -23,11 +23,11 @@ class Leitor:
         self.detector = cv2.aruco.ArucoDetector(
             cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), p)
 
-    def ler(self, frame):
+    def ler(self, frame, ids_validos=IDS_MINIATURAS):
         """{id: cantos 4x2 em px do frame}."""
         cantos, ids, _ = self.detector.detectMarkers(
             cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
         if ids is None:
             return {}
         return {int(i): c[0] for c, i in zip(cantos, ids.ravel())
-                if int(i) in IDS_MINIATURAS}
+                if int(i) in ids_validos}

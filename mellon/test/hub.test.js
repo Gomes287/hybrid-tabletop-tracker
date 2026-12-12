@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.5\.0/);
+  assert.match(text, /@version\s+1\.6\.0/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
@@ -281,4 +281,25 @@ test('CENTER_TABLE pans the table view so the token is in the middle', async (t)
   assert.deepEqual([hub.snapshot().viewport.desired.xCells, hub.snapshot().viewport.desired.yCells], [0, 10]);
   ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'nope' });
   assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'TOKEN_NOT_FOUND'));
+});
+
+test('SHOW_MARKERS relays valid calibration markers to the table only', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  const marker = { x: 0.1, y: 0.05, size: 0.1, bits: ['00', '01'] };
+  ui.sendJson({ type: 'SHOW_MARKERS', markers: [marker] });
+  assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'NO_TABLE_VIEW'));
+  const table = await open(`ws://127.0.0.1:${port}/bridge`);
+  t.after(() => { table.close(); ui.close(); });
+  table.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: false });
+  await ui.next((m) => m.type === 'STATE' && m.bridges.table === 1);
+  ui.sendJson({ type: 'SHOW_MARKERS', markers: [marker] });
+  assert.deepEqual((await table.next((m) => m.type === 'TABLE_MARKERS')).markers, [marker]);
+  ui.sendJson({ type: 'SHOW_MARKERS', markers: [] });
+  await table.next((m) => m.type === 'TABLE_MARKERS' && m.markers.length === 0);
+  ui.sendJson({ type: 'SHOW_MARKERS', markers: [{ ...marker, bits: ['<b', '01'] }] });
+  assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_MARKERS'));
 });
