@@ -1,0 +1,123 @@
+'use strict';
+
+// Mellon desktop app (SPIKE: Electron).
+// One click starts the hub, the GM panel, a GM Roll20 window and a table
+// Roll20 window. Each Roll20 window keeps its own persistent login
+// (separate session partitions), and the Mellon bridge is injected by the app
+// itself: no Tampermonkey, no console.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, BrowserWindow, screen, session, shell } = require('electron');
+const { start, buildUserscript } = require('../mellon/server');
+
+const PORT = 8765;
+const ROLL20_HOME = 'https://app.roll20.net/campaigns/search';
+const log = (...a) => console.log('[APP]', ...a);
+
+// Present as plain Chrome: the default UA advertises "Electron/x.y" and the
+// app name, which bot filters may treat differently.
+const CHROME_UA = app.userAgentFallback
+  .replace(/\sElectron\/\S+/, '')
+  .split(` ${app.getName()}/${app.getVersion()}`).join('');
+app.userAgentFallback = CHROME_UA;
+
+// Remembers the last campaign so the next launch goes straight into it.
+const configFile = () => path.join(app.getPath('userData'), 'mellon-app.json');
+function readConfig() {
+  try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch { return {}; }
+}
+function saveConfig(patch) {
+  const next = { ...readConfig(), ...patch };
+  fs.writeFileSync(configFile(), JSON.stringify(next, null, 2));
+}
+
+// The table always enters as a player (desiredrole=player), even if its
+// account is a GM of the campaign: the projection must never get GM views.
+function startUrl(role) {
+  const { campaignId } = readConfig();
+  if (!campaignId) return ROLL20_HOME;
+  const base = `https://app.roll20.net/editor/setcampaign/${campaignId}`;
+  return role === 'table' ? `${base}?desiredrole=player` : base;
+}
+
+function bridgeSource(role) {
+  const body = buildUserscript(PORT).replace(/^\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==\n/, '');
+  return `window.MELLON_ROLE = ${JSON.stringify(role)};\n${body}`;
+}
+
+function roll20Window({ role, partition, bounds, fullscreen }) {
+  const ses = session.fromPartition(partition);
+  ses.setUserAgent(CHROME_UA);
+  const win = new BrowserWindow({
+    ...bounds,
+    title: role === 'gm' ? 'Mellon — Mestre' : 'Mellon — Mesa',
+    fullscreen: Boolean(fullscreen),
+    autoHideMenuBar: true,
+    webPreferences: { session: ses, contextIsolation: true, sandbox: true },
+  });
+  const wc = win.webContents;
+  let injectedFor = null;
+
+  wc.on('did-finish-load', async () => {
+    const url = wc.getURL();
+    const title = wc.getTitle();
+    log(role, 'loaded', JSON.stringify({ url, title }));
+    if (!/^https:\/\/app\.roll20\.net\/editor/.test(url) || injectedFor === url + wc.id) return;
+    injectedFor = url + wc.id;
+    wc.executeJavaScript('window.campaign_id', true).then((id) => {
+      if (Number.isInteger(id) && role === 'gm') saveConfig({ campaignId: id });
+    }).catch(() => {});
+    try {
+      await wc.executeJavaScript(bridgeSource(role), true);
+      log(role, 'bridge injected');
+    } catch (error) {
+      log(role, 'bridge injection failed', error.message);
+    }
+  });
+  wc.on('did-navigate', () => { injectedFor = null; });
+  wc.on('page-title-updated', (_e, title) => log(role, 'title', JSON.stringify(title)));
+  wc.on('console-message', (_e, _level, message) => {
+    if (message.includes('[MELLON]')) log(role, 'console', message);
+  });
+  // Links to other sites open in the user's normal browser.
+  wc.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://app.roll20.net/')) return { action: 'allow' };
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.loadURL(startUrl(role));
+  return win;
+}
+
+app.whenReady().then(() => {
+  start({ port: PORT });
+
+  const displays = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  const projector = displays.find((d) => d.id !== primary.id) || null;
+  const wa = primary.workArea;
+  log('displays', displays.length, projector ? 'projector found' : 'single display');
+
+  const panel = new BrowserWindow({
+    x: wa.x, y: wa.y, width: 520, height: wa.height,
+    title: 'Mellon — Painel', autoHideMenuBar: true,
+  });
+  panel.loadURL(`http://127.0.0.1:${PORT}`);
+
+  roll20Window({
+    role: 'gm',
+    partition: 'persist:mellon-gm',
+    bounds: { x: wa.x + 520, y: wa.y, width: wa.width - 520, height: Math.round(wa.height * 0.6) },
+  });
+  roll20Window({
+    role: 'table',
+    partition: 'persist:mellon-table',
+    bounds: projector
+      ? projector.bounds
+      : { x: wa.x + 520, y: wa.y + Math.round(wa.height * 0.6), width: wa.width - 520, height: Math.round(wa.height * 0.4) },
+    fullscreen: Boolean(projector),
+  });
+});
+
+app.on('window-all-closed', () => app.quit());

@@ -168,3 +168,20 @@ test('readiness waits for Roll20 loading flags', () => {
   page.isEverythingLoaded = () => true;
   assert.equal(isRoll20Ready(win), true);
 });
+
+test('table bridge retries the viewport until the 3D scene exists', () => {
+  const { win, sockets } = fakeWindow();
+  win.Campaign.engine.moveCamera = () => {};
+  win.Campaign.engine.cameraTransform = { position: { x: 70, y: 0, clone: () => ({ copyFromFloats() {} }) } };
+  const scene = win.MeshScene;
+  delete win.MeshScene;
+  let poll;
+  const b = install(win, { role: 'table', schedule: now, every: (fn) => { poll = fn; return 1; } });
+  sockets[0].emit('open');
+  assert.equal(sockets[0].sent.at(-1).code, 'NOT_READY');
+  win.MeshScene = scene;
+  poll();
+  const v = sockets[0].sent.at(-1);
+  assert.equal(v.type, 'VIEWPORT_STATE');
+  b.stop();
+});

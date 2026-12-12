@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.2.2';
+  const VERSION = '1.2.3';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -99,6 +99,9 @@
     if (!engine || typeof engine.moveCamera !== 'function') fail('ROLL20_VIEWPORT_UNSUPPORTED', 'moveCamera unavailable');
     const cam = engine.cameraTransform && engine.cameraTransform.position;
     if (!cam || typeof cam.clone !== 'function') fail('ROLL20_VIEWPORT_UNSUPPORTED', 'cameraTransform unavailable');
+    if (!win.MeshScene || typeof win.MeshScene.getMeshByName !== 'function') {
+      fail('NOT_READY', 'Roll20 3D scene (MeshScene) is still loading');
+    }
     const mesh = win.MeshScene.getMeshByName('tabletop-square-grid');
     if (!mesh || !mesh.position) fail('ROLL20_VIEWPORT_UNSUPPORTED', 'grid mesh unavailable');
     const gx = Number(mesh.position.x);
@@ -262,7 +265,13 @@
         state.pageId = null;
         return;
       }
-      if (!force && info.pageId === state.pageId && info.effectiveCellSize === state.cellSize) return;
+      const samePage = info.pageId === state.pageId && info.effectiveCellSize === state.cellSize;
+      if (!force && samePage) {
+        // The 3D scene (MeshScene/camera) can appear after the page model:
+        // keep retrying the first viewport observation instead of giving up.
+        if (role === 'table' && !state.viewportOk) reportViewport(false);
+        return;
+      }
       state.pageId = info.pageId;
       state.cellSize = info.effectiveCellSize;
       send({ type: 'PAGE_STATE', pageId: info.pageId, name: info.name, effectiveCellSize: info.effectiveCellSize });
@@ -270,7 +279,17 @@
         attachPage(info);
         sendSnapshot();
       } else {
-        try { send({ type: 'VIEWPORT_STATE', ...observeViewport(win) }); } catch (e) { sendError(e); }
+        state.viewportOk = false;
+        reportViewport(true);
+      }
+    }
+
+    function reportViewport(reportErrors) {
+      try {
+        send({ type: 'VIEWPORT_STATE', ...observeViewport(win) });
+        state.viewportOk = true;
+      } catch (e) {
+        if (reportErrors) sendError(e);
       }
     }
 

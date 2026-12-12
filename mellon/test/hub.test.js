@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.2\.2/);
+  assert.match(text, /@version\s+1\.2\.3/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
