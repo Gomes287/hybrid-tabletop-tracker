@@ -277,19 +277,26 @@ function createHub({ log = console.log } = {}) {
         break;
       }
       case 'VIEWPORT_RESTORE': reconcileViewport(); break;
-      case 'CENTER_TABLE': {
-        // Pan the table view so the token sits in the middle of the projection.
+      case 'CENTER_TABLE':
+      case 'TABLE_HOME': {
+        // Absolute: target origin from the token (or the map's top-left), then
+        // desired viewport from the OBSERVED camera. World Y is the negated
+        // page Y, so viewport Y moves opposite to table rows.
         assertTableSafe();
         const o = tableDisplay && tableDisplay.origin;
         if (!o) throw new MellonError('NO_TABLE_ORIGIN', 'table view is not calibrated/connected yet');
-        const st = engine.getState();
-        const token = st.tokens.find((t) => t.id === message.tokenId);
-        const cell = st.page && st.page.effectiveCellSize;
-        if (!token || !cell) throw new MellonError('TOKEN_NOT_FOUND', 'token not on the current page');
-        const gx = Math.round(Number(token.left) / cell - o.cols / 2);
-        const gy = Math.round(Number(token.top) / cell - o.rows / 2);
-        if (gx === o.gridX && gy === o.gridY) break;
-        viewport.panViewport(gx - o.gridX, gy - o.gridY);
+        const obs = viewportObserved;
+        if (!obs || !Number.isFinite(obs.observedXCells)) throw new MellonError('NO_TABLE_VIEW', 'table viewport not observed yet');
+        let tx = 0, ty = 0;
+        if (message.type === 'CENTER_TABLE') {
+          const st = engine.getState();
+          const token = st.tokens.find((t) => t.id === message.tokenId);
+          const cell = st.page && st.page.effectiveCellSize;
+          if (!token || !cell) throw new MellonError('TOKEN_NOT_FOUND', 'token not on the current page');
+          tx = Math.max(0, Math.round(Number(token.left) / cell - o.cols / 2));
+          ty = Math.max(0, Math.round(Number(token.top) / cell - o.rows / 2));
+        }
+        viewport.setViewport(obs.pageId, Math.round(obs.observedXCells + (tx - o.gridX)), Math.round(obs.observedYCells - (ty - o.gridY)));
         reconcileViewport();
         break;
       }

@@ -172,6 +172,6 @@ vs expected (1009.92, 168.32).
 
 ## Center the table on a token
 `CENTER_TABLE {tokenId}` pans the table view (via the desired viewport and
-RECONCILE_VIEWPORT) so the token's center sits mid-projection:
+RECONCILE_VIEWPORT) so the token center sits mid-projection. Absolute: desired = observed camera + (target − origin), with Y inverted (world Y = −page Y), so repeated clicks never accumulate. `TABLE_HOME` (⌂) returns to the map top-left:
 origin = round(tokenCenterCells − cols/2, rows/2). Panel: ◎ per miniature and a
 token picker under "Câmera da mesa".
