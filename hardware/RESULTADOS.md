@@ -26,6 +26,12 @@ Película: em cima / embaixo do vidro? ______  Altura do iPhone: ______
   foto, ≈ 78 ms por quadro. Em 40 variações simuladas dessa foto: ID 03 40/40,
   ID 02 37/40, ID 01 27/40. Falta confirmar ao vivo.
 
+**12/12/2026, segunda foto** (iPhone mais longe, marcador 03 na película da
+esquerda): ao vivo **0 de 3**, 15 fps. Variando muito os ajustes sobre a foto,
+só o 02 foi lido. Lado dos marcadores ≈ 60 px. Contraste do 03: 54,6 na
+película da direita (foto 1) e 17,0 na da esquerda (foto 2). Conclusão: a
+correção por software sozinha é frágil; testar a película **em cima** do vidro.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
