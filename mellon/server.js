@@ -142,6 +142,7 @@ function createHub({ log = console.log } = {}) {
         pushState();
         break;
       case 'VIEWPORT_STATE':
+        if (lastBridgeError && lastBridgeError.role === ws.role) lastBridgeError = null;
         viewport.recordObserved(message);
         viewportObserved = message;
         break;
@@ -298,4 +299,4 @@ function isAllowedOrigin(kind, origin) {
 
 if (require.main === module) start();
 
-module.exports = { createHub, start, isAllowedOrigin };
+module.exports = { createHub, start, isAllowedOrigin, buildUserscript };

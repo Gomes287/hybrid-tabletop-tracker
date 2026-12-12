@@ -11,9 +11,17 @@
     "spike:grid-footprint:test": "node --test spikes/grid-footprint/*.test.js",
     "test": "node --test spikes/table-engine/*.test.js spikes/roll20-table-view/*.test.js spikes/logical-viewport/*.test.js spikes/grid-footprint/*.test.js mellon/test/*.test.js",
     "mellon": "node mellon/server.js",
-    "test:mellon": "node --test mellon/test/*.test.js"
+    "test:mellon": "node --test mellon/test/*.test.js",
+    "app": "electron app/main.js"
   },
   "dependencies": {
     "ws": "^8.18.3"
-  }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  },
+  "allowScripts": {
+    "electron@33.2.1": true
+  },
+  "main": "app/main.js"
 }
