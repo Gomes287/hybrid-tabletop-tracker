@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -313,6 +313,34 @@
     label.textContent = ruler.label || '';
   }
 
+  // Full-screen white page with fiducial markers for the camera under the
+  // glass. x, y and size are fractions of the window WIDTH (both axes), so the
+  // camera side needs no pixel sizes. bits: rows of '0' (black) / '1' (white).
+  function renderMarkers(win, markers) {
+    const doc = win.document;
+    const old = doc.getElementById('mellon-markers');
+    if (old) old.remove();
+    if (!markers || !markers.length) return;
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.id = 'mellon-markers';
+    svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647;background:#fff');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    const W = win.innerWidth;
+    for (const m of markers) {
+      const n = m.bits.length;
+      const px = (m.size * W) / n;
+      const path = doc.createElementNS(SVG_NS, 'path');
+      let d = '';
+      m.bits.forEach((row, r) => [...row].forEach((b, c) => {
+        if (b === '0') d += `M${m.x * W + c * px} ${m.y * W + r * px}h${px}v${px}h${-px}z`;
+      }));
+      path.setAttribute('d', d);
+      path.setAttribute('fill', '#000');
+      svg.appendChild(path);
+    }
+    doc.body.appendChild(svg);
+  }
+
   // -------------------------------------------------------------- install
 
   function install(win, { role = 'gm', socketUrl = SOCKET_URL, schedule = setTimeout, every = setInterval } = {}) {
@@ -487,6 +515,9 @@
           state.ruler = message.ruler || null;
           return enforceDisplay(true);
         }
+        if (role === 'table' && message.type === 'TABLE_MARKERS') {
+          return renderMarkers(win, Array.isArray(message.markers) ? message.markers : []);
+        }
         if (role === 'table' && message.type === 'TABLE_SIGNALS') {
           state.signals = Array.isArray(message.signals) ? message.signals : [];
           return drawSignals();
@@ -602,7 +633,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, zoomForCell,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, renderMarkers, zoomForCell,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });
