@@ -12,7 +12,7 @@ RES="$OUT/Contents/Resources"
 APPDIR="$RES/app"
 rm -f "$RES/default_app.asar"
 mkdir -p "$APPDIR"
-for f in main.js preload.js; do ditto "$ROOT/app/$f" "$APPDIR/app/$f"; done
+for f in "$ROOT"/app/*.js; do ditto "$f" "$APPDIR/app/$(basename "$f")"; done
 ditto "$ROOT/mellon" "$APPDIR/mellon" && rm -rf "$APPDIR/mellon/test"
 for d in logical-viewport grid-footprint; do ditto "$ROOT/spikes/$d" "$APPDIR/spikes/$d"; done
 ditto "$ROOT/node_modules/ws" "$APPDIR/node_modules/ws"
@@ -25,6 +25,13 @@ PL="$OUT/Contents/Info.plist"
   -c "Set :CFBundleIdentifier net.mellon.app" "$PL"
 mv "$OUT/Contents/MacOS/Electron" "$OUT/Contents/MacOS/Mellon"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Mellon" "$PL"
+# Every local file the app requires must be inside the bundle.
+for f in "$APPDIR"/app/*.js; do
+  node -e '
+    const fs = require("fs"), path = require("path"), f = process.argv[1];
+    for (const [, r] of fs.readFileSync(f, "utf8").matchAll(/require\(.(\.[^)]+?).\)/g)) require.resolve(path.resolve(path.dirname(f), r));
+  ' "$f" || { echo "Missing file in the bundle, required by $f"; exit 1; }
+done
 # Ad-hoc signature so macOS accepts the modified bundle on this Mac.
 codesign --force --deep --sign - "$OUT" 2>/dev/null
 echo "Built $OUT"
