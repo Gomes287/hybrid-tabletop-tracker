@@ -86,3 +86,13 @@ test('hub serves the simulator page and the bridge script', async (t) => {
   const js = await fetch(`${base}/bridge.js`);
   assert.match(await js.text(), /__MellonBridge/);
 });
+
+test('cross-site WebSocket origins are rejected', () => {
+  const { isAllowedOrigin } = require('../server');
+  assert.equal(isAllowedOrigin('bridge', 'https://app.roll20.net'), true);
+  assert.equal(isAllowedOrigin('bridge', 'https://evil.example'), false);
+  assert.equal(isAllowedOrigin('ui', 'http://127.0.0.1:8765'), true);
+  assert.equal(isAllowedOrigin('ui', 'https://app.roll20.net'), false);
+  assert.equal(isAllowedOrigin('ui', 'https://evil.example'), false);
+  assert.equal(isAllowedOrigin('ui', undefined), true);
+});

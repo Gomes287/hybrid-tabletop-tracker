@@ -221,7 +221,7 @@ function start({ port = PORT } = {}) {
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const kind = req.url === '/bridge' ? 'bridge' : req.url === '/ui' ? 'ui' : null;
-    if (!kind) return socket.destroy();
+    if (!kind || !isAllowedOrigin(kind, req.headers.origin)) return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => hub.onConnection(ws, kind));
   });
   server.listen(port, HOST, () => {
@@ -230,6 +230,15 @@ function start({ port = PORT } = {}) {
   return { server, hub };
 }
 
+// Browsers let any website open ws://127.0.0.1. Only Roll20 may act as a
+// bridge, and only the local simulator page (or a non-browser client such as
+// the future tracker, which sends no Origin) may drive the table.
+function isAllowedOrigin(kind, origin) {
+  if (kind === 'bridge') return origin === 'https://app.roll20.net' || origin === undefined;
+  if (origin === undefined) return true;
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+}
+
 if (require.main === module) start();
 
-module.exports = { createHub, start };
+module.exports = { createHub, start, isAllowedOrigin };
