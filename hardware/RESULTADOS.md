@@ -48,6 +48,9 @@ marcadores): os 3 lidos juntos. IDs 02 e 03 em 93 a 100%; ID 01 de 3 a 83%.
   **recuados dentro da base**. Regra: o marcador tem que encostar na película.
 - Corrigir a perspectiva antes de ler não melhorou a leitura.
 
+**12/12/2026, marcador 05 plano sobre a película** (sem base): 05, 02 e 03 em
+**100%** dos quadros, 21 fps. O 01, recuado na base, não foi lido.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
