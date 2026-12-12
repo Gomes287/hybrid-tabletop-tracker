@@ -147,3 +147,14 @@ every second. Panel → Preparação → "Tamanho na mesa": measurements, a 4×4
 ruler drawn on the table and ±0.5 % fine adjustment.
 Validated 2026-12-12: 1110 px window, 1 m, 1 in → 28.194 px per cell on screen
 (exact). Ruler visuals and a real projector still to be checked.
+
+## Desktop app validation — 2026-12-12
+| Case | Result |
+| --- | --- |
+| GM Roll20 offline 20 s (CDP network emulation), miniature moved while offline | Roll20 queued the save and sent it on reconnect; table session saw the final position; no timeout, no disconnect |
+| 20-minute soak in the app: 793 cycles, 627 physical placements, 158 Roll20-side moves | 0 failures; sync latency p50 22 ms, p95 23 ms, max 23 ms (both directions); app memory ~67 MB |
+| Only error in the log | one `NOT_READY` at startup (3D scene loading), retried automatically |
+Prototype glass: 335 × 157 mm → default calibration set to 335 mm wide
+(≈13 × 6 one-inch cells). The projector image is ~16:9, the glass ~2.13:1,
+so part of the image will fall outside the glass: measure the projected
+image, not the glass, when calibrating.
