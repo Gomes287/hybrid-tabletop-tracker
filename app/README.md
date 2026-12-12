@@ -8,8 +8,8 @@ npm run app
 ```
 
 ## Behaviour
-- Starts the hub in-process, opens the panel, a **GM window** and a **table
-  window** (fullscreen on a second display when one exists).
+- Starts the hub in-process and opens **one main window** (panel fixed at 360 px on the left + GM Roll20 on the right, maximized as one) and a **table
+  window** (separate, fullscreen on a second display when one exists).
 - Each Roll20 window has its own persistent session partition
   (`persist:mellon-gm`, `persist:mellon-table`), so the GM account and the
   table account stay logged in independently.

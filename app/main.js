@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, screen, session, shell } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, screen, session, shell } = require('electron');
 
 // Stable identity: dev runs and the packaged Mellon.app share one profile
 // (~/Library/Application Support/Mellon), so logins survive packaging.
@@ -73,17 +73,28 @@ function bridgeSource(role) {
   return `window.MELLON_ROLE = ${JSON.stringify(role)};\n${body}`;
 }
 
-function roll20Window({ role, partition, bounds, fullscreen }) {
+const roll20Prefs = (partition) => {
   const ses = session.fromPartition(partition);
   ses.setUserAgent(CHROME_UA);
+  return { session: ses, contextIsolation: true, sandbox: true };
+};
+
+// The table display is its own window: it goes fullscreen on the projector.
+function roll20Window({ role, partition, bounds, fullscreen }) {
   const win = new BrowserWindow({
     ...bounds,
     title: role === 'gm' ? 'Mellon — Mestre' : 'Mellon — Mesa',
     fullscreen: Boolean(fullscreen),
     autoHideMenuBar: true,
-    webPreferences: { session: ses, contextIsolation: true, sandbox: true },
+    webPreferences: roll20Prefs(partition),
   });
-  const wc = win.webContents;
+  setupRoll20(win.webContents, role);
+  win.loadURL(startUrl(role));
+  return win;
+}
+
+// Injects the bridge into a Roll20 page whenever the editor loads.
+function setupRoll20(wc, role) {
   let injectedFor = null;
 
   wc.on('did-finish-load', async () => {
@@ -113,11 +124,13 @@ function roll20Window({ role, partition, bounds, fullscreen }) {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.loadURL(startUrl(role));
-  return win;
 }
 
-const windows = { panel: null, gm: null, table: null, simulator: null };
+// Main window = panel (fixed 360 px on the left) + GM Roll20 (the rest), so
+// the GM maximizes, moves and closes Mellon as one window.
+const PANEL_WIDTH = 360;
+const windows = { main: null, table: null, simulator: null };
+const views = { panel: null, gm: null };
 let layout = null;
 
 function computeLayout() {
@@ -125,65 +138,85 @@ function computeLayout() {
   const primary = screen.getPrimaryDisplay();
   const projector = displays.find((d) => d.id !== primary.id) || null;
   const wa = primary.workArea;
-  // Narrow side panel: the GM plays in Roll20, the panel only shows what needs attention.
-  const panelWidth = 360;
-  const right = { x: wa.x + panelWidth, width: wa.width - panelWidth };
   log('displays', displays.length, projector ? 'projector found' : 'single display');
+  const mainHeight = projector ? wa.height : Math.round(wa.height * 0.62);
   return {
-    panel: { x: wa.x, y: wa.y, width: panelWidth, height: wa.height },
-    gm: { ...right, y: wa.y, height: projector ? wa.height : Math.round(wa.height * 0.6) },
+    main: { x: wa.x, y: wa.y, width: wa.width, height: mainHeight },
     table: projector
       ? projector.bounds
-      : { ...right, y: wa.y + Math.round(wa.height * 0.6), height: Math.round(wa.height * 0.4) },
+      : { x: wa.x + PANEL_WIDTH, y: wa.y + mainHeight, width: wa.width - PANEL_WIDTH, height: wa.height - mainHeight },
     projector: Boolean(projector),
   };
 }
 
-function openRole(role) {
-  if (role === 'gm') {
-    windows.gm = roll20Window({ role: 'gm', partition: 'persist:mellon-gm', bounds: layout.gm });
-  } else {
-    windows.table = roll20Window({
-      role: 'table', partition: 'persist:mellon-table', bounds: layout.table, fullscreen: layout.projector,
-    });
-  }
-  return windows[role];
+function layoutMain() {
+  const { width, height } = windows.main.getContentBounds();
+  views.panel.setBounds({ x: 0, y: 0, width: PANEL_WIDTH, height });
+  views.gm.setBounds({ x: PANEL_WIDTH, y: 0, width: Math.max(0, width - PANEL_WIDTH), height });
 }
+
+function openMain() {
+  const win = windows.main = new BaseWindow({ ...layout.main, title: 'Mellon', backgroundColor: '#14161a', minWidth: 900, minHeight: 500 });
+  views.panel = new WebContentsView({
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  views.gm = new WebContentsView({ webPreferences: roll20Prefs('persist:mellon-gm') });
+  win.contentView.addChildView(views.panel);
+  win.contentView.addChildView(views.gm);
+  layoutMain();
+  win.on('resize', layoutMain);
+  win.on('closed', () => app.quit());
+  views.panel.webContents.loadURL(`http://127.0.0.1:${PORT}/`);
+  setupRoll20(views.gm.webContents, 'gm');
+  views.gm.webContents.loadURL(startUrl('gm'));
+}
+
+function openTable() {
+  windows.table = roll20Window({ role: 'table', partition: 'persist:mellon-table', bounds: layout.table, fullscreen: layout.projector });
+  return windows.table;
+}
+
+function focusWindow(win) {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+const alive = (w) => w && !w.isDestroyed();
+const roleContents = (role) => (role === 'gm' ? views.gm && views.gm.webContents : alive(windows.table) && windows.table.webContents);
 
 // Only the Mellon panel page may call the app API.
 const fromPanel = (event) => (event.senderFrame?.url || '').startsWith(`http://127.0.0.1:${PORT}/`);
 ipcMain.handle('mellon:show', (event, role) => {
   if (!fromPanel(event) || !['gm', 'table'].includes(role)) return false;
-  const win = windows[role] && !windows[role].isDestroyed() ? windows[role] : openRole(role);
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
+  if (role === 'gm') focusWindow(windows.main);
+  else focusWindow(alive(windows.table) ? windows.table : openTable());
   return true;
 });
 ipcMain.handle('mellon:status', (event) => {
   if (!fromPanel(event)) return null;
-  const info = (w) => (w && !w.isDestroyed() ? { open: true, url: w.webContents.getURL() } : { open: false });
-  return { gm: info(windows.gm), table: info(windows.table), campaignId: readConfig().campaignId || null, projector: layout.projector };
+  const info = (role) => { const wc = roleContents(role); return wc && !wc.isDestroyed() ? { open: true, url: wc.getURL() } : { open: false }; };
+  return { gm: info('gm'), table: info('table'), campaignId: readConfig().campaignId || null, projector: layout.projector };
 });
 ipcMain.handle('mellon:open-simulator', (event) => {
   if (!fromPanel(event)) return false;
   let win = windows.simulator;
-  if (!win || win.isDestroyed()) {
+  if (!alive(win)) {
     win = windows.simulator = new BrowserWindow({
       width: 1180, height: 820, title: 'Mellon — Simulador', autoHideMenuBar: true, backgroundColor: '#14161a',
       webPreferences: { contextIsolation: true, sandbox: true },
     });
     win.loadURL(`http://127.0.0.1:${PORT}/simulator`);
   }
-  win.show(); win.focus();
+  focusWindow(win);
   return true;
 });
 ipcMain.handle('mellon:forget-campaign', (event) => {
   if (!fromPanel(event)) return false;
   saveConfig({ campaignId: null });
   for (const role of ['gm', 'table']) {
-    const w = windows[role];
-    if (w && !w.isDestroyed()) w.loadURL(ROLL20_HOME);
+    const wc = roleContents(role);
+    if (wc && !wc.isDestroyed()) wc.loadURL(ROLL20_HOME);
   }
   return true;
 });
@@ -193,8 +226,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const w = windows.panel;
-    if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+    if (alive(windows.main)) focusWindow(windows.main);
   });
 }
 
@@ -210,15 +242,8 @@ app.whenReady().then(() => {
     app.quit();
   });
   layout = computeLayout();
-  windows.panel = new BrowserWindow({
-    ...layout.panel,
-    title: 'Mellon', autoHideMenuBar: true, backgroundColor: '#14161a',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
-  });
-  windows.panel.loadURL(`http://127.0.0.1:${PORT}/`);
-  windows.panel.on('closed', () => app.quit());
-  openRole('gm');
-  openRole('table');
+  openMain();
+  openTable();
 });
 
 app.on('window-all-closed', () => app.quit());
