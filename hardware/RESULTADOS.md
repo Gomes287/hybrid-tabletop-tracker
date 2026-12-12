@@ -67,6 +67,15 @@ Próximo passo: calibrar os cantos sozinho, com marcadores projetados.
 projetados, erro de 0,2 mm na grade; com 3 cobertos por peças, o mesmo erro.
 Falta medir na mesa real.
 
+**12/12/2026, calibração automática na mesa real:** 10 de 10 marcadores, erro
+interno de 0,04 casa (≈ 1 mm). Uma tentativa anterior leu 0 marcadores (causa
+não identificada); a repetição funcionou. Os marcadores projetados foram lidos
+nas duas películas.
+
+**12/12/2026, película de novo EMBAIXO, para protegê-la:** o 05, plano sobre o
+vidro, sai borrado e **não é lido**. Próxima opção de proteção: película em
+cima com uma folha transparente fina sobre ela.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|
