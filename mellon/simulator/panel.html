@@ -78,7 +78,7 @@
       </div>
       <div class="dim small">Move o mapa projetado na mesa. ⟲ corrige se sair do lugar.</div>
     </div>
-    <div class="row"><select id="centerSel" title="Token para centralizar"></select><button class="small" id="centerBtn">◎ Centralizar</button></div>
+    <div class="row"><select id="centerSel" title="Token para centralizar"></select><button class="small" id="centerBtn">◎ Centralizar</button><button class="small" id="homeBtn" title="Voltar ao início do mapa">⌂</button></div>
   </section>
 
   <!-- MINIATURAS -->
@@ -267,6 +267,7 @@
     if (prev && toks.some((t) => t.id === prev)) sel.value = prev;
     $('centerBtn').disabled = !toks.length;
   }
+  $('homeBtn').onclick = () => send({ type: 'TABLE_HOME' });
   $('centerBtn').onclick = () => { if ($('centerSel').value) send({ type: 'CENTER_TABLE', tokenId: $('centerSel').value }); };
 
   document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => { chose = true; setView(b.dataset.view); }; });

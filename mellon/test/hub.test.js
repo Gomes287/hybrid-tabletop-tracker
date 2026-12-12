@@ -268,13 +268,17 @@ test('CENTER_TABLE pans the table view so the token is in the middle', async (t)
   table.sendJson({ type: 'VIEWPORT_STATE', pageId: 'p1', effectiveCellSize: 70, observedXCells: 10, observedYCells: 5 });
   table.sendJson({ type: 'TABLE_DISPLAY', zoom: 1, pxPerCell: 100, pageId: 'p1', origin: { gridX: 10, gridY: 5, cols: 11, rows: 6 } });
   await ui.next((m) => m.type === 'STATE' && m.calibration.display && m.calibration.display.origin);
-  const before = hub.snapshot().viewport.desired;
   ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'far' });
   await table.next((m) => m.type === 'RECONCILE_VIEWPORT');
-  const after = hub.snapshot().viewport.desired;
-  // token cell (40,20) center 40.5,20.5 → origin round(40.5-5.5)=35, round(20.5-3)=18
-  assert.equal(after.xCells - before.xCells, 35 - 10);
-  assert.equal(after.yCells - before.yCells, 18 - 5);
+  // target origin (35,18); from observed (10,5): x +25, y −13 (world Y inverted)
+  assert.deepEqual([hub.snapshot().viewport.desired.xCells, hub.snapshot().viewport.desired.yCells], [35, -8]);
+  // clicking again without the view having moved yet does not run away
+  ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'far' });
+  await table.next((m) => m.type === 'RECONCILE_VIEWPORT' && m.desiredXCells === 35);
+  assert.deepEqual([hub.snapshot().viewport.desired.xCells, hub.snapshot().viewport.desired.yCells], [35, -8]);
+  ui.sendJson({ type: 'TABLE_HOME' });
+  await table.next((m) => m.type === 'RECONCILE_VIEWPORT' && m.desiredXCells === 0);
+  assert.deepEqual([hub.snapshot().viewport.desired.xCells, hub.snapshot().viewport.desired.yCells], [0, 10]);
   ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'nope' });
   assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'TOKEN_NOT_FOUND'));
 });
