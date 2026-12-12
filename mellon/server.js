@@ -1,0 +1,244 @@
+'use strict';
+
+// Mellon hub: one local process on 127.0.0.1:8765.
+//   ws /bridge   Roll20 browser bridges (role gm = tokens, role table = viewport)
+//   ws /ui       Table simulator / control panel (and, later, the tracker)
+//   GET /        simulator page
+//   GET /bridge.js  unified browser bridge source (for injection)
+
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { WebSocketServer, WebSocket } = require('ws');
+const { MellonEngine, MellonError } = require('./engine');
+const { LogicalViewport } = require('../spikes/logical-viewport/logical-viewport');
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.MELLON_PORT || 8765);
+const DATA_DIR = process.env.MELLON_DATA_DIR || path.join(__dirname, '..', 'mellon-data');
+const BINDINGS_FILE = path.join(DATA_DIR, 'bindings.json');
+const EPSILON_CELLS = 0.05; // see RECONCILIATION_EPSILON_CELLS in bridge/roll20-bridge.js
+
+function loadBindings() {
+  try {
+    return JSON.parse(fs.readFileSync(BINDINGS_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveBindings(bindings) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${BINDINGS_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(bindings, null, 2));
+  fs.renameSync(tmp, BINDINGS_FILE);
+}
+
+function createHub({ log = console.log } = {}) {
+  const bridges = { gm: new Set(), table: new Set() };
+  const uis = new Set();
+  const recentLog = [];
+  let viewport = new LogicalViewport();
+  let viewportObserved = null;
+  let lastBridgeError = null;
+
+  function record(entry) {
+    const line = { t: new Date().toISOString(), ...entry };
+    recentLog.push(line);
+    if (recentLog.length > 200) recentLog.shift();
+    log(JSON.stringify(line));
+    broadcastUi({ type: 'LOG', entry: line });
+  }
+
+  function sendTo(set, message) {
+    const payload = JSON.stringify(message);
+    let n = 0;
+    for (const ws of set) {
+      if (ws.readyState === WebSocket.OPEN) { ws.send(payload); n += 1; }
+    }
+    return n;
+  }
+
+  const engine = new MellonEngine({
+    bindings: loadBindings(),
+    send: (message) => sendTo(bridges.gm, message),
+    onEvent: (event) => {
+      if (event.type === 'BOUND' || event.type === 'UNBOUND') saveBindings(engine.getBindings());
+      record({ event: event.type, miniature: event.miniature && event.miniature.id, sync: event.miniature && event.miniature.sync, commandId: event.commandId });
+      pushState();
+    },
+  });
+
+  function snapshot() {
+    return {
+      type: 'STATE',
+      ...engine.getState(),
+      bridges: { gm: bridges.gm.size, table: bridges.table.size },
+      viewport: { ...viewport.getStatus(), observedRaw: viewportObserved },
+      lastBridgeError,
+    };
+  }
+
+  function broadcastUi(message) { sendTo(uis, message); }
+  function pushState() { broadcastUi(snapshot()); }
+
+  function reconcileViewport() {
+    const desired = viewport.requireDesired();
+    const n = sendTo(bridges.table, {
+      type: 'RECONCILE_VIEWPORT',
+      pageId: desired.pageId,
+      desiredXCells: desired.xCells,
+      desiredYCells: desired.yCells,
+      epsilonCells: EPSILON_CELLS,
+    });
+    if (n === 0) throw new MellonError('NO_TABLE_VIEW', 'no Table View bridge connected');
+  }
+
+  function handleBridgeMessage(ws, message) {
+    switch (message.type) {
+      case 'HELLO':
+        if (message.role !== 'gm' && message.role !== 'table') return;
+        ws.role = message.role;
+        bridges[message.role].add(ws);
+        record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version });
+        break;
+      case 'PAGE_STATE':
+        if (ws.role === 'gm') engine.setPage(message);
+        if (ws.role === 'table' && viewport.desired && viewport.desired.pageId !== message.pageId) {
+          viewport = new LogicalViewport();
+        }
+        record({ event: 'PAGE_STATE', role: ws.role, pageId: message.pageId, cell: message.effectiveCellSize });
+        break;
+      case 'TOKENS_SNAPSHOT':
+        engine.syncTokens(message.tokens);
+        record({ event: 'TOKENS_SNAPSHOT', count: message.tokens.length });
+        break;
+      case 'TOKEN_CHANGED': {
+        const r = engine.tokenChanged(message.token, { origin: message.origin, commandId: message.commandId });
+        if (r === 'unbound') pushState();
+        break;
+      }
+      case 'TOKEN_REMOVED':
+        engine.tokenRemoved(message.tokenId);
+        pushState();
+        break;
+      case 'VIEWPORT_STATE':
+        viewport.recordObserved(message);
+        viewportObserved = message;
+        break;
+      case 'VIEWPORT_RECONCILED':
+        viewport.recordObserved(message.observedAfter);
+        viewportObserved = message.observedAfter;
+        record({ event: 'VIEWPORT_RECONCILED', moved: message.moved, desired: [message.desiredXCells, message.desiredYCells] });
+        break;
+      case 'BRIDGE_ERROR':
+        lastBridgeError = { code: message.code, detail: message.detail, role: ws.role };
+        record({ event: 'BRIDGE_ERROR', role: ws.role, code: message.code, detail: message.detail });
+        break;
+      default:
+        return;
+    }
+    pushState();
+  }
+
+  function handleUiMessage(message) {
+    switch (message.type) {
+      case 'BIND': engine.bind(message.miniatureId, message.tokenId); break;
+      case 'UNBIND': engine.unbind(message.miniatureId); break;
+      case 'PLACE': engine.place(message.miniatureId, message.gridX, message.gridY); break;
+      case 'LIFT': engine.lift(message.miniatureId); break;
+      case 'RESYNC':
+        sendTo(bridges.gm, { type: 'RESYNC' });
+        sendTo(bridges.table, { type: 'RESYNC' });
+        break;
+      case 'VIEWPORT_PAN':
+        viewport.panViewport(message.dxCells, message.dyCells);
+        reconcileViewport();
+        break;
+      case 'VIEWPORT_SET': {
+        const d = viewport.requireDesired();
+        viewport.setViewport(d.pageId, message.xCells, message.yCells);
+        reconcileViewport();
+        break;
+      }
+      case 'VIEWPORT_RESTORE': reconcileViewport(); break;
+      default: throw new MellonError('INVALID_MESSAGE', `unsupported ${message.type}`);
+    }
+    pushState();
+  }
+
+  function onConnection(ws, kind) {
+    if (kind === 'ui') {
+      uis.add(ws);
+      ws.send(JSON.stringify(snapshot()));
+      ws.send(JSON.stringify({ type: 'LOG_HISTORY', entries: recentLog }));
+    }
+    ws.on('message', (data) => {
+      let message;
+      try { message = JSON.parse(String(data)); } catch { return; }
+      try {
+        if (kind === 'bridge') handleBridgeMessage(ws, message);
+        else handleUiMessage(message);
+      } catch (error) {
+        const code = error.code || 'ERROR';
+        record({ event: 'ERROR', source: kind, code, detail: error.message });
+        if (kind === 'ui') ws.send(JSON.stringify({ type: 'ERROR', code, message: error.message }));
+      }
+    });
+    ws.on('close', () => {
+      if (kind === 'ui') { uis.delete(ws); return; }
+      if (ws.role) {
+        bridges[ws.role].delete(ws);
+        if (ws.role === 'gm' && bridges.gm.size === 0) engine.bridgeDisconnected();
+        record({ event: 'BRIDGE_DISCONNECTED', role: ws.role });
+        pushState();
+      }
+    });
+    ws.on('error', () => {});
+  }
+
+  const tick = setInterval(() => engine.tick(), 1000);
+  return { engine, onConnection, snapshot, close: () => clearInterval(tick) };
+}
+
+function start({ port = PORT } = {}) {
+  const hub = createHub();
+  const files = {
+    '/': [path.join(__dirname, 'simulator', 'index.html'), 'text/html; charset=utf-8'],
+    '/bridge.js': [path.join(__dirname, 'bridge', 'roll20-bridge.js'), 'text/javascript; charset=utf-8'],
+  };
+  const server = http.createServer((req, res) => {
+    const entry = files[req.url.split('?')[0]];
+    if (!entry) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, {
+      'content-type': entry[1],
+      'cache-control': 'no-store',
+      'access-control-allow-origin': 'https://app.roll20.net',
+      'access-control-allow-private-network': 'true',
+    });
+    res.end(fs.readFileSync(entry[0]));
+  });
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const kind = req.url === '/bridge' ? 'bridge' : req.url === '/ui' ? 'ui' : null;
+    if (!kind || !isAllowedOrigin(kind, req.headers.origin)) return socket.destroy();
+    wss.handleUpgrade(req, socket, head, (ws) => hub.onConnection(ws, kind));
+  });
+  server.listen(port, HOST, () => {
+    console.log(`Mellon hub on http://${HOST}:${port}  (simulator: open this URL)`);
+  });
+  return { server, hub };
+}
+
+// Browsers let any website open ws://127.0.0.1. Only Roll20 may act as a
+// bridge, and only the local simulator page (or a non-browser client such as
+// the future tracker, which sends no Origin) may drive the table.
+function isAllowedOrigin(kind, origin) {
+  if (kind === 'bridge') return origin === 'https://app.roll20.net' || origin === undefined;
+  if (origin === undefined) return true;
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+}
+
+if (require.main === module) start();
+
+module.exports = { createHub, start, isAllowedOrigin };

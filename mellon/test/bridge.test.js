@@ -1,0 +1,127 @@
+'use strict';
+
+// Exercises the browser bridge against a fake Roll20 window (Backbone-like
+// models, fake WebSocket and timers). Real Roll20 behaviour is validated
+// manually; this guards the protocol and echo correlation logic.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { install, readPage } = require('../bridge/roll20-bridge');
+
+function model(id, attrs) {
+  const handlers = [];
+  return {
+    id,
+    attributes: attrs,
+    get: (k) => attrs[k],
+    set(values) {
+      Object.assign(attrs, values);
+      for (const h of handlers) h();
+    },
+    save() {},
+    on(_events, h) { handlers.push(h); },
+    off(_events, h) { const i = handlers.indexOf(h); if (i >= 0) handlers.splice(i, 1); },
+  };
+}
+
+function collection(models) {
+  const handlers = { add: [], remove: [] };
+  return {
+    models,
+    get: (id) => models.find((m) => m.id === id),
+    on: (ev, h) => handlers[ev].push(h),
+    off: (ev, h) => { handlers[ev] = handlers[ev].filter((x) => x !== h); },
+    remove(m) { models.splice(models.indexOf(m), 1); handlers.remove.forEach((h) => h(m)); },
+  };
+}
+
+function fakeWindow({ snap = 8 / 7, pageId = 'pg' } = {}) {
+  const goblin = model('gob', { name: 'Goblin', layer: 'objects', left: 1000, top: 840, width: 80, height: 80, page_id: 'STALE' });
+  const page = { id: pageId, attributes: { grid_type: 'square', snapping_increment: snap, width: 73, height: 41, name: 'P' } };
+  page.thegraphics = collection([goblin]);
+  const sockets = [];
+  class FakeSocket {
+    constructor() { this.readyState = 1; this.sent = []; this.listeners = {}; sockets.push(this); }
+    addEventListener(ev, h) { (this.listeners[ev] ||= []).push(h); }
+    send(d) { this.sent.push(JSON.parse(d)); }
+    close() {}
+    emit(ev, data) { (this.listeners[ev] || []).forEach((h) => h(data)); }
+  }
+  const win = {
+    Campaign: { engine: { page }, activePage: () => page },
+    MeshScene: { getMeshByName: () => ({ scaling: { x: 73 * 70, y: 41 * 70 }, position: { x: 0, y: 0 } }) },
+    WebSocket: FakeSocket,
+    console: { log() {} },
+  };
+  return { win, goblin, page, sockets };
+}
+
+const now = (fn, ms) => (ms ? 0 : fn()); // run zero-delay callbacks synchronously, never TTL cleanups
+const noInterval = () => 0;
+
+test('readPage applies the validated cell contract (70 * snapping_increment)', () => {
+  assert.equal(readPage(fakeWindow({ snap: 1 }).win).effectiveCellSize, 70);
+  assert.ok(Math.abs(readPage(fakeWindow({ snap: 1.1428571428571428 }).win).effectiveCellSize - 80) < 1e-9);
+});
+
+test('hex grids are rejected explicitly', () => {
+  const { win, page } = fakeWindow();
+  page.attributes.grid_type = 'hex';
+  assert.throws(() => readPage(win), /UNSUPPORTED_GRID_TYPE/);
+});
+
+test('on connect the bridge sends HELLO, PAGE_STATE and a snapshot using the observed page id', () => {
+  const { win, sockets } = fakeWindow();
+  const b = install(win, { role: 'gm', schedule: now, every: noInterval });
+  sockets[0].emit('open');
+  const types = sockets[0].sent.map((m) => m.type);
+  assert.deepEqual(types, ['HELLO', 'PAGE_STATE', 'TOKENS_SNAPSHOT']);
+  assert.equal(sockets[0].sent[2].tokens[0].pageId, 'pg', 'stale token page_id is not trusted');
+  b.stop();
+});
+
+test('MOVE_TOKEN echo is tagged local-command with its commandId; manual move is roll20', () => {
+  const { win, goblin, sockets } = fakeWindow();
+  const b = install(win, { role: 'gm', schedule: now, every: noInterval });
+  const s = sockets[0];
+  s.emit('open');
+  s.emit('message', { data: JSON.stringify({ type: 'MOVE_TOKEN', commandId: 'c1', tokenId: 'gob', left: 280, top: 360 }) });
+  const echo = s.sent.at(-1);
+  assert.equal(echo.type, 'TOKEN_CHANGED');
+  assert.equal(echo.origin, 'local-command');
+  assert.equal(echo.commandId, 'c1');
+  goblin.set({ left: 440 });
+  const manual = s.sent.at(-1);
+  assert.equal(manual.origin, 'roll20');
+  assert.equal(manual.commandId, undefined);
+  b.stop();
+});
+
+test('token removal is reported', () => {
+  const { win, goblin, page, sockets } = fakeWindow();
+  const b = install(win, { role: 'gm', schedule: now, every: noInterval });
+  sockets[0].emit('open');
+  page.thegraphics.remove(goblin);
+  assert.deepEqual(sockets[0].sent.at(-1), { type: 'TOKEN_REMOVED', tokenId: 'gob' });
+  b.stop();
+});
+
+test('unknown token in MOVE_TOKEN produces a BRIDGE_ERROR, not a crash', () => {
+  const { win, sockets } = fakeWindow();
+  const b = install(win, { role: 'gm', schedule: now, every: noInterval });
+  sockets[0].emit('open');
+  sockets[0].emit('message', { data: JSON.stringify({ type: 'MOVE_TOKEN', commandId: 'c', tokenId: 'nope', left: 1, top: 1 }) });
+  assert.equal(sockets[0].sent.at(-1).code, 'TOKEN_NOT_FOUND');
+  b.stop();
+});
+
+test('table role does not accept token commands', () => {
+  const { win, sockets } = fakeWindow();
+  win.Campaign.engine.moveCamera = () => {};
+  win.Campaign.engine.cameraTransform = { position: { x: 0, y: 0, clone: () => ({ copyFromFloats() {} }) } };
+  const b = install(win, { role: 'table', schedule: now, every: noInterval });
+  sockets[0].emit('open');
+  sockets[0].emit('message', { data: JSON.stringify({ type: 'MOVE_TOKEN', commandId: 'c', tokenId: 'gob', left: 1, top: 1 }) });
+  assert.equal(sockets[0].sent.at(-1).type, 'BRIDGE_ERROR');
+  b.stop();
+});

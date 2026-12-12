@@ -1,0 +1,106 @@
+# Mellon core — Roll20 interface
+
+First non-spike component. It unifies SPIKES 001–005 into one local hub, one
+browser bridge and a table simulator, so the Mellon ↔ Roll20 interface can be
+completed and validated **before** the physical table exists. The simulator
+emits the same contract the camera tracker will emit later
+(`PLACE miniature gridX gridY`, `LIFT miniature`).
+
+Spikes remain untouched as validated history. The core reuses their pure
+modules directly: `spikes/grid-footprint` (canonical grid ↔ Roll20 geometry)
+and `spikes/logical-viewport` (desired/observed viewport).
+
+```text
+Simulator / future tracker ──ws /ui──┐
+                                     ▼
+                         Mellon hub (mellon/server.js, 127.0.0.1:8765)
+                         └─ MellonEngine (mellon/engine.js)
+                                     ▲
+Roll20 GM tab    ──ws /bridge (role gm)──    tokens: observe + move
+Roll20 table tab ──ws /bridge (role table)── viewport: moveCamera
+```
+
+## Run
+
+```bash
+npm install
+npm run mellon
+```
+
+Open `http://127.0.0.1:8765` for the simulator. In the Roll20 tab console:
+
+```js
+window.MELLON_ROLE = 'gm'; // or 'table' in the Table View session
+(0, eval)(await fetch('http://127.0.0.1:8765/bridge.js').then(r => r.text()));
+```
+
+Bindings persist in `mellon-data/bindings.json` (gitignored).
+
+## Contracts
+
+- Cell size: `effectiveCellSize = 70 * snapping_increment` (SPIKE 003). Grid
+  mesh scaling is a consistency check only. Square grids only.
+- Domain position is the canonical top-left cell; Roll20 `left/top/width/height`
+  is interpreted with SPIKE 005 against the *current* cell size.
+- The page being observed is the source of truth for a token's page. Roll20
+  keeps the original `page_id` on tokens of a copied page (observed
+  2026-12-12), so `token.page_id` is not trusted.
+
+## Sync rules (product decisions 2026-12-12)
+
+| Status | Meaning |
+| --- | --- |
+| `SYNCED` | Miniature cell = token canonical cell |
+| `PENDING` | Command sent (or queued while Roll20 offline), waiting for echo |
+| `OUT_OF_SYNC` | Roll20 differs; `reason` = `ROLL20_DIFFERS`, `OFF_GRID`, `INVALID_FOOTPRINT`, `OTHER_PAGE` |
+| `LIFTED` | Miniature in hand; no expectation |
+| `UNKNOWN` | Physical position not observed yet (e.g. after restart) |
+| `TOKEN_MISSING` | Bound token not visible on the observed page |
+
+- **Roll20 wins.** A manual Roll20 move cancels any pending expectation and is
+  never overwritten; the table signals the cell where the miniature belongs.
+- A deliberate physical placement is a new action and is sent to Roll20.
+- Repeated placements on the same cell are no-ops (jitter, duplicates).
+- Placing a miniature where the token already is resolves without a command.
+- Echo correlation is by `commandId` only; superseded and unknown echoes are
+  never classified as remote moves.
+- Unbound tokens (remote players' tokens) are ignored entirely.
+- Invalid footprints, off-page tokens and missing tokens are never moved.
+- Bindings are only removed by an explicit unbind.
+- Offline placements are queued (latest wins) and delivered on reconnect; the
+  bridge resends a full snapshot on every (re)connect and page/cell change.
+
+## Validation — real Roll20 Jumpgate, 2026-12-12 (GM session, disposable campaign)
+
+| Case | Result |
+| --- | --- |
+| Bridge inject, HELLO/PAGE_STATE/snapshot, cell 80 detected | ✅ |
+| Goblin 1x1 placed (15,12) at cell 80 → `1240,1000`, echo confirmed | ✅ SYNCED |
+| 20 repeated placements on same cell | ✅ 0 extra commands |
+| Manual token move in Roll20 → `OUT_OF_SYNC ROLL20_DIFFERS`, not overwritten | ✅ |
+| Lift + place miniature on Roll20's cell → resolved with 0 commands | ✅ |
+| Cell 80 → 70: 80 px Goblin reported `INVALID_FOOTPRINT`, not moved | ✅ |
+| Cell 70: 70 px token placed (13,14) → `945,1015` (matches SPIKE 005 fixture) | ✅ |
+| Hub restart: bindings restored, bridge auto-reconnected, physical `UNKNOWN` | ✅ |
+| Viewport pan +1,0 / 0,+2 and idempotent restore (role table) | ✅ after epsilon fix |
+| Totals in session log: 2 commands, 2 confirmations, 1 remote move, 0 false remote | ✅ |
+
+Finding: with browser zoom ≠ 1 Jumpgate quantizes the camera to screen
+pixels (~1.5 px residual at cell 80). The SPIKE 004 epsilon of 0.01 cells never
+converged, so the core uses 0.05 cells.
+
+### Still to validate
+
+- A manual *drag* by a human in Roll20 (the test used a programmatic
+  `token.set` without `commandId`, which the bridge sees identically).
+- Table role in a **separate player session** (the test ran both roles in the
+  GM tab, one at a time).
+- Page switch while connected; token deletion in the UI; long session soak.
+- Hex/gridless grids and non-zero grid offset remain unsupported.
+
+## Tests
+
+```bash
+npm run test:mellon   # core only
+npm test              # spikes + core
+```
