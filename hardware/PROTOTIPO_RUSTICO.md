@@ -116,9 +116,11 @@ o que acontece lá dentro.
   Bastam uns 20 px. Se quiser mais folga, suba o iPhone até ~40 cm.
 - **Feixe:** perto do projetor o feixe tem só uns 5 a 8 cm de largura.
   Com o iPhone 20 cm à frente do eixo, ele fica longe do feixe.
-- **Espelho:** de baixo, o marcador aparece espelhado. O programa de teste
-  já desespelha a imagem. Isso é obrigatório: lido espelhado, o ArUco
-  **inventa IDs errados** (vi 3 leituras falsas numa folha espelhada).
+- **Espelhamento:** a face impressa do marcador fica virada para o vidro,
+  de frente para a câmera de baixo. Ela vê o marcador do jeito certo, então
+  o programa **não** vira a imagem. Atenção só se o app da câmera espelhar
+  a imagem (modo "selfie"): lido espelhado, o ArUco **inventa IDs errados**
+  (vi 3 leituras falsas numa folha espelhada). Nesse caso, use `--espelhar`.
 
 ## 5. Marcadores nas miniaturas
 

@@ -25,5 +25,6 @@ Película: em cima / embaixo do vidro? ______  Altura do iPhone: ______
 ## Verificações feitas no computador
 - 12/12/2026: folha de marcadores gerada. Os 35 IDs (01–35) foram lidos
   corretamente na imagem da folha. A mesma folha espelhada gerou 3
-  leituras com IDs falsos, o que confirma que é preciso desespelhar a
-  imagem da câmera de baixo.
+  leituras com IDs falsos. Por isso a imagem da câmera não pode chegar
+  espelhada. A câmera de baixo vê a face impressa de frente, então não
+  espelha. Só um app em modo "selfie" espelharia.

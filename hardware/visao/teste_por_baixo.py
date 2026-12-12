@@ -1,9 +1,12 @@
 """Teste 2 do protótipo: a câmera, por BAIXO do vidro, lê os marcadores?
 
-Vista de baixo, o marcador colado sob a base aparece ESPELHADO. Lido
-assim, o ArUco erra o ID (num teste com a folha espelhada, 3 marcadores
-foram lidos com IDs falsos). Por isso a imagem é espelhada de volta
-antes da detecção. Use --sem-espelho só para comparar.
+O marcador é colado sob a base com o desenho virado para o vidro, ou
+seja, de frente para a câmera de baixo: ela o vê do jeito certo, SEM
+espelhamento. Por isso a imagem NÃO é virada por padrão.
+
+Só use --espelhar se o próprio app da câmera entregar a imagem espelhada
+(modo "selfie"). Imagem espelhada faz o ArUco errar: numa folha espelhada,
+3 marcadores foram lidos com IDs falsos.
 
 Mostra na tela, para cada marcador: ID e tamanho em pixels (lado médio).
 Abaixo de uns 20 px a leitura fica instável.
@@ -23,7 +26,7 @@ import numpy as np
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    espelhar = "--sem-espelho" not in sys.argv
+    espelhar = "--espelhar" in sys.argv
     fonte = args[0] if args else "rtsp://192.168.10.107:8554/live"
     fonte = int(fonte) if fonte.isdigit() else fonte
 
@@ -66,7 +69,7 @@ def main():
         if time.time() - t0 >= 1:
             fps, frames, t0 = frames / (time.time() - t0), 0, time.time()
 
-        topo = [f"{'espelhado' if espelhar else 'SEM espelho'}  "
+        topo = [f"{'ESPELHADO' if espelhar else 'normal'}  "
                 f"{fps:4.1f} fps  marcadores: {len(linhas)}"] + linhas
         cv2.rectangle(frame, (8, 8), (330, 30 + 22 * len(topo)), (0, 0, 0), -1)
         for k, txt in enumerate(topo):

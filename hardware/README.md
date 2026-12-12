@@ -9,4 +9,4 @@ Dona desta pasta: sessão de hardware. Ver `docs/HANDOFF_HARDWARE.md`.
 - `marcadores/`: folha A4 de marcadores ArUco para bases de 25 mm e o
   gerador.
 - `visao/teste_por_baixo.py`: lê os marcadores com a câmera por baixo do
-  vidro (desespelha a imagem).
+  vidro (`--espelhar` só se o app da câmera espelhar a imagem).
