@@ -188,6 +188,21 @@ iPhone não serve para isso, porque bloqueia o infravermelho.
   Escurecer o que cai fora evita luz na madeira e reflexo na câmera.
 - **`PLACE_TABLE` (col/linha da mesa):** combinar o formato antes de
   codificar o envio (ver handoff, seção 7).
-- **Tela de calibração da câmera:** projetar 4 marcadores ArUco (IDs 40–43)
-  em posições conhecidas. A câmera calcula sozinha a conversão "pixel da
-  câmera → casa da mesa", sem marcador físico no vidro.
+- **Calibração automática (quando a câmera funcionar):** substitui a régua
+  manual. Proposta:
+  1. O Mellon projeta 4 marcadores ArUco (IDs 40–43) em pixels conhecidos.
+     A câmera os vê e calcula a conversão "pixel da câmera → pixel do
+     projetor".
+  2. Para saber os **milímetros**, a câmera precisa de uma referência física
+     de tamanho conhecido: um **cartão de calibração** impresso, com 4
+     marcadores (IDs 44–47) a 100 mm uns dos outros, colocado sobre o vidro
+     só durante a calibração.
+  3. Comparando os dois, o sistema calcula a largura da imagem em mm e
+     manda o valor ao Mellon, no lugar de digitar e conferir a régua.
+  - Recalibrar só quando o projetor ou a câmera mexerem. Um botão
+    "Calibrar mesa" no painel basta.
+  - Precisa da sessão de software: a tela que projeta os marcadores e um
+    jeito de receber a largura medida.
+
+Medido em 12/12/2026: imagem de 290 mm de largura (régua 4×4 conferida),
+11 × 6 casas. Ver `RESULTADOS.md`.
