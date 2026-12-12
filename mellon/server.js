@@ -216,7 +216,7 @@ function createHub({ log = console.log } = {}) {
         break;
       case 'TABLE_DISPLAY':
         if (ws.role !== 'table') return;
-        tableDisplay = { zoom: message.zoom, pxPerCell: message.pxPerCell };
+        tableDisplay = { zoom: message.zoom, pxPerCell: message.pxPerCell, origin: message.origin || null, pageId: message.pageId || null };
         if (Number(message.screenWidth) > 0 && (!tableScreen || tableScreen.width !== message.screenWidth || tableScreen.height !== message.screenHeight)) {
           tableScreen = { width: Number(message.screenWidth), height: Number(message.screenHeight) || 0 };
           pushScale();
@@ -249,6 +249,17 @@ function createHub({ log = console.log } = {}) {
       case 'UNBIND': engine.unbind(message.miniatureId); break;
       case 'PLACE': engine.place(message.miniatureId, message.gridX, message.gridY); break;
       case 'LIFT': engine.lift(message.miniatureId); break;
+      case 'PLACE_TABLE': {
+        // Physical table cell (col,row) → Roll20 cell, via the table view origin.
+        const o = tableDisplay && tableDisplay.origin;
+        if (!o) throw new MellonError('NO_TABLE_ORIGIN', 'table view is not calibrated/connected yet');
+        const { col, row } = message;
+        if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= o.cols || row >= o.rows) {
+          throw new MellonError('INVALID_TABLE_CELL', `table cell must be 0..${o.cols - 1} × 0..${o.rows - 1}`);
+        }
+        engine.place(message.miniatureId, o.gridX + col, o.gridY + row);
+        break;
+      }
       case 'RESYNC':
         toActive('gm', { type: 'RESYNC' });
         toActive('table', { type: 'RESYNC' });

@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.4\.0/);
+  assert.match(text, /@version\s+1\.5\.0/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
@@ -217,4 +217,35 @@ test('table calibration: cell size from table width, persisted, validated', asyn
   ui.sendJson({ type: 'SET_CALIBRATION', cellMm: 3 });
   const err = await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_CALIBRATION');
   assert.ok(err);
+});
+
+test('PLACE_TABLE converts a physical table cell through the table view origin', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const gm = await open(`ws://127.0.0.1:${port}/bridge`);
+  const table = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { gm.close(); table.close(); ui.close(); });
+  gm.sendJson({ type: 'HELLO', role: 'gm', version: 'test' });
+  gm.sendJson({ type: 'PAGE_STATE', pageId: 'p1', effectiveCellSize: 80 });
+  gm.sendJson({ type: 'TOKENS_SNAPSHOT', pageId: 'p1', tokens: [
+    { id: 'elf7', name: 'Elf', layer: 'objects', pageId: 'p1', left: 40, top: 40, width: 80, height: 80 },
+  ] });
+  ui.sendJson({ type: 'BIND', miniatureId: 'mini-pt', tokenId: 'elf7' });
+
+  ui.sendJson({ type: 'PLACE_TABLE', miniatureId: 'mini-pt', col: 1, row: 1 });
+  assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'NO_TABLE_ORIGIN'));
+
+  table.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: false, screenWidth: 1000, screenHeight: 500 });
+  table.sendJson({ type: 'TABLE_DISPLAY', zoom: 1, pxPerCell: 76, pageId: 'p1', screenWidth: 1000, screenHeight: 500,
+    origin: { gridX: 30, gridY: 15, cols: 13, rows: 6 } });
+  ui.sendJson({ type: 'PLACE_TABLE', miniatureId: 'mini-pt', col: 3, row: 2 });
+  const move = await gm.next((m) => m.type === 'MOVE_TOKEN');
+  assert.equal(move.left, (33 + 0.5) * 80);
+  assert.equal(move.top, (17 + 0.5) * 80);
+
+  ui.sendJson({ type: 'PLACE_TABLE', miniatureId: 'mini-pt', col: 13, row: 0 });
+  assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_TABLE_CELL'));
 });

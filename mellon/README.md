@@ -158,3 +158,14 @@ Prototype glass: 335 × 157 mm → default calibration set to 335 mm wide
 (≈13 × 6 one-inch cells). The projector image is ~16:9, the glass ~2.13:1,
 so part of the image will fall outside the glass: measure the projected
 image, not the glass, when calibrating.
+
+## Physical table cells (bridge 1.5.0)
+With a calibrated table view, the table bridge snaps the camera (< ½ cell) so
+the window's top-left corner is a Roll20 cell corner, and reports
+`TABLE_DISPLAY.origin {gridX, gridY, cols, rows}`. Hardware sends
+`PLACE_TABLE {miniatureId, col, row}`; the hub places at
+`(origin.gridX + col, origin.gridY + row)` and rejects cells outside the view
+(`INVALID_TABLE_CELL`) or before calibration (`NO_TABLE_ORIGIN`).
+Validated live 2026-12-12 (335 mm, 1 in, 1110 px window → 84.16 px cells):
+cell (0,0) top-left at screen (0.03, −0.42); cell (12,2) at (1009.96, 167.90)
+vs expected (1009.92, 168.32).
