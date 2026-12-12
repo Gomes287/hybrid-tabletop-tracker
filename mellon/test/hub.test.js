@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.2\.3/);
+  assert.match(text, /@version\s+1\.3\.0/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
@@ -155,4 +155,36 @@ test('hub blocks viewport commands when the table session has GM permission', as
   assert.equal(err.code, 'TABLE_HAS_GM_PERMISSION');
   assert.equal(tbl.inbox.filter((m) => m.type === 'RECONCILE_VIEWPORT').length, 0);
   assert.deepEqual([hub.snapshot().viewport.desired.xCells], [0], 'blocked pan does not change desired state');
+});
+
+test('Roll20 move of a placed miniature signals the table, and clears once resolved', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const gm = await open(`ws://127.0.0.1:${port}/bridge`);
+  const table = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { gm.close(); table.close(); ui.close(); });
+
+  gm.sendJson({ type: 'HELLO', role: 'gm', version: 'test' });
+  table.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: false });
+  gm.sendJson({ type: 'PAGE_STATE', pageId: 'p1', effectiveCellSize: 80 });
+  gm.sendJson({ type: 'TOKENS_SNAPSHOT', pageId: 'p1', tokens: [
+    { id: 'orc9', name: 'Orc', layer: 'objects', pageId: 'p1', left: 280, top: 360, width: 80, height: 80 },
+  ] });
+  await ui.next((m) => m.type === 'STATE' && m.tokens.some((x) => x.id === 'orc9'));
+  ui.sendJson({ type: 'BIND', miniatureId: 'mini-sig', tokenId: 'orc9' });
+  ui.sendJson({ type: 'PLACE', miniatureId: 'mini-sig', gridX: 3, gridY: 4 });
+  await ui.next((m) => m.type === 'STATE' && m.miniatures.some((x) => x.id === 'mini-sig' && x.sync === 'SYNCED'));
+
+  gm.sendJson({ type: 'TOKEN_CHANGED', origin: 'roll20',
+    token: { id: 'orc9', name: 'Orc', pageId: 'p1', left: 600, top: 600, width: 80, height: 80 } });
+  const sig = await table.next((m) => m.type === 'TABLE_SIGNALS' && m.signals.length === 1);
+  assert.deepEqual(sig.signals[0].to, { gridX: 7, gridY: 7, w: 1, h: 1 });
+  assert.deepEqual(sig.signals[0].from, { gridX: 3, gridY: 4 });
+  assert.equal(sig.signals[0].label, 'Orc');
+
+  ui.sendJson({ type: 'PLACE', miniatureId: 'mini-sig', gridX: 7, gridY: 7 });
+  await table.next((m) => m.type === 'TABLE_SIGNALS' && m.signals.length === 0);
 });

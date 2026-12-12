@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.2.3';
+  const VERSION = '1.3.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -131,6 +131,69 @@
       engine.moveCamera(delta);
     }
     return { pageId, desiredXCells, desiredYCells, observedBefore: before, observedAfter: observeViewport(win), moved };
+  }
+
+  // ------------------------------------------------------- table signals
+
+  // Converts Roll20 page pixels (token left/top space) to screen pixels of the
+  // table window. Roll20 renders with an orthographic Babylon camera parented
+  // to cameraTransform; world Y is the negated page Y.
+  function pageToScreen(win, pageX, pageY) {
+    const engine = win.Campaign && win.Campaign.engine;
+    const cam = engine && engine.camera;
+    const ct = engine && engine.cameraTransform && engine.cameraTransform.position;
+    const canvas = engine && engine.canvas;
+    if (!cam || !ct || !canvas || !Number.isFinite(cam._orthoLeft)) {
+      fail('ROLL20_VIEWPORT_UNSUPPORTED', 'orthographic camera unavailable');
+    }
+    const rect = canvas.getBoundingClientRect();
+    const camX = Number(ct.x) + Number((cam._position && cam._position.x) || 0);
+    const camY = Number(ct.y) + Number((cam._position && cam._position.y) || 0);
+    const sx = rect.width / (cam._orthoRight - cam._orthoLeft);
+    const sy = rect.height / (cam._orthoTop - cam._orthoBottom);
+    return {
+      x: rect.left + (pageX - camX - cam._orthoLeft) * sx,
+      y: rect.top + (cam._orthoTop - (-pageY - camY)) * sy,
+      scale: sx,
+    };
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function renderSignals(win, signals, cellSize) {
+    const doc = win.document;
+    let svg = doc.getElementById('mellon-signals');
+    if (!signals.length || !cellSize) { if (svg) svg.remove(); return; }
+    if (!svg) {
+      svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.id = 'mellon-signals';
+      svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647');
+      doc.body.appendChild(svg);
+    }
+    const el = (tag, attrs, parent) => {
+      const n = doc.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      (parent || svg).appendChild(n);
+      return n;
+    };
+    while (svg.firstChild) svg.firstChild.remove();
+    for (const sig of signals) {
+      const a = pageToScreen(win, sig.to.gridX * cellSize, sig.to.gridY * cellSize);
+      const size = cellSize * a.scale;
+      const w = size * sig.to.w, h = size * sig.to.h;
+      const cx = a.x + w / 2, cy = a.y + h / 2;
+      if (sig.from) {
+        const f = pageToScreen(win, sig.from.gridX * cellSize, sig.from.gridY * cellSize);
+        const fx = f.x + size / 2, fy = f.y + size / 2;
+        el('line', { x1: fx, y1: fy, x2: cx, y2: cy, stroke: '#ffd166', 'stroke-width': Math.max(2, size / 14), 'stroke-dasharray': `${size / 5} ${size / 6}`, opacity: 0.85 });
+        el('rect', { x: f.x + 2, y: f.y + 2, width: size - 4, height: size - 4, rx: size / 8, fill: 'rgba(248,81,73,0.18)', stroke: '#f85149', 'stroke-width': Math.max(2, size / 12) });
+        const d = size * 0.28;
+        el('path', { d: `M${fx - d} ${fy - d} L${fx + d} ${fy + d} M${fx + d} ${fy - d} L${fx - d} ${fy + d}`, stroke: '#f85149', 'stroke-width': Math.max(3, size / 9), 'stroke-linecap': 'round' });
+      }
+      const ring = el('rect', { x: a.x + 2, y: a.y + 2, width: w - 4, height: h - 4, rx: size / 6, fill: 'rgba(255,209,102,0.22)', stroke: '#ffd166', 'stroke-width': Math.max(3, size / 9) });
+      el('animate', { attributeName: 'opacity', values: '1;0.35;1', dur: '1.2s', repeatCount: 'indefinite' }, ring);
+      const label = el('text', { x: cx, y: a.y - size * 0.18, 'text-anchor': 'middle', fill: '#ffd166', 'font-family': 'system-ui, sans-serif', 'font-weight': '700', 'font-size': Math.max(12, size * 0.32), stroke: '#000', 'stroke-width': Math.max(2, size / 30), 'paint-order': 'stroke' });
+      label.textContent = sig.label;
+    }
   }
 
   // -------------------------------------------------------------- install
@@ -302,6 +365,10 @@
         if (role === 'table' && message.type === 'GET_VIEWPORT_STATE') {
           return send({ type: 'VIEWPORT_STATE', ...observeViewport(win) });
         }
+        if (role === 'table' && message.type === 'TABLE_SIGNALS') {
+          state.signals = Array.isArray(message.signals) ? message.signals : [];
+          return drawSignals();
+        }
         if (role === 'table' && message.type === 'RECONCILE_VIEWPORT') {
           // A projection with GM permissions could show GM-only content.
           if (win.is_gm === true) fail('TABLE_HAS_GM_PERMISSION', 'the table display must use a player session');
@@ -330,8 +397,15 @@
       socket.addEventListener('error', () => {});
     }
 
+    function drawSignals() {
+      try { renderSignals(win, state.signals || [], state.cellSize); } catch (e) { /* camera not ready: next tick */ }
+    }
+
     function stop() {
       state.stopped = true;
+      clearInterval(state.signalTimer);
+      state.signals = [];
+      drawSignals();
       clearTimeout(state.reconnectTimer);
       clearInterval(state.pollTimer);
       for (const c of state.pendingCommands.values()) clearTimeout(c.cleanup);
@@ -342,6 +416,8 @@
     }
 
     state.pollTimer = every(() => checkPage(false), PAGE_POLL_MS);
+    // Keep signals glued to the map while the camera pans or zooms.
+    if (role === 'table') state.signalTimer = every(() => { if (state.signals && state.signals.length) drawSignals(); }, 100);
     win[BRIDGE_KEY] = { stop, role, version: VERSION, _state: state };
     connect();
     return win[BRIDGE_KEY];
@@ -379,7 +455,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });

@@ -176,7 +176,7 @@ test('table bridge retries the viewport until the 3D scene exists', () => {
   const scene = win.MeshScene;
   delete win.MeshScene;
   let poll;
-  const b = install(win, { role: 'table', schedule: now, every: (fn) => { poll = fn; return 1; } });
+  const b = install(win, { role: 'table', schedule: now, every: (fn) => { poll = poll || fn; return 1; } });
   sockets[0].emit('open');
   assert.equal(sockets[0].sent.at(-1).code, 'NOT_READY');
   win.MeshScene = scene;
@@ -184,4 +184,17 @@ test('table bridge retries the viewport until the 3D scene exists', () => {
   const v = sockets[0].sent.at(-1);
   assert.equal(v.type, 'VIEWPORT_STATE');
   b.stop();
+});
+
+test('pageToScreen maps Roll20 page pixels through the orthographic camera', () => {
+  const { pageToScreen } = require('../bridge/roll20-bridge.js');
+  const win = { Campaign: { engine: {
+    camera: { _orthoLeft: -244.5, _orthoRight: 244.5, _orthoTop: 170.5, _orthoBottom: -170.5, _position: { x: 0, y: 0 } },
+    cameraTransform: { position: { x: 2555, y: -1435 } },
+    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 489, height: 341 }) },
+  } } };
+  const center = pageToScreen(win, 2555, 1435);
+  assert.equal(center.x, 244.5); assert.equal(center.y, 170.5); assert.equal(center.scale, 1);
+  win.Campaign.engine.camera._orthoLeft = -122.25; win.Campaign.engine.camera._orthoRight = 122.25; // zoom 2
+  assert.equal(pageToScreen(win, 2555 + 10, 1435).x, 244.5 + 20);
 });

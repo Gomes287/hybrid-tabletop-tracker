@@ -123,3 +123,15 @@ converged, so the core uses 0.05 cells.
 npm run test:mellon   # core only
 npm test              # spikes + core
 ```
+
+## Table signals (bridge 1.3.0)
+When Roll20 moves a token whose miniature is on the table (OUT_OF_SYNC /
+ROLL20_DIFFERS), the hub sends `TABLE_SIGNALS` to the table bridge, which draws
+on the projection: a pulsing gold ring with the token name on the target cell,
+a red X on the miniature's current cell and a dashed line between them. The
+signal disappears as soon as the miniature is placed on the target.
+Projection uses Roll20's orthographic camera (`engine.camera._ortho*`,
+`cameraTransform`, canvas rect; world Y = −page Y) and is redrawn every 100 ms
+so it follows pans and zoom. Validated live 2026-12-12: ring exactly on the
+token, X on the old cell, cleared on placement.
+Tokens without a miniature need nothing: the projection is Roll20 itself.

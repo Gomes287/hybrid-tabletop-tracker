@@ -89,7 +89,33 @@ function createHub({ log = console.log } = {}) {
   }
 
   function broadcastUi(message) { sendTo(uis, message); }
-  function pushState() { broadcastUi(snapshot()); }
+  // Signals drawn on the projected table: where a physical miniature must go
+  // after Roll20 moved its token ("Roll20 wins, the table signals").
+  let lastSignals = null;
+  function tableSignals(state) {
+    const signals = [];
+    for (const m of state.miniatures) {
+      if (m.sync !== 'OUT_OF_SYNC' || m.reason !== 'ROLL20_DIFFERS' || !m.roll20) continue;
+      signals.push({
+        miniatureId: m.id, label: m.tokenName || m.id,
+        to: { gridX: m.roll20.gridX, gridY: m.roll20.gridY, w: m.roll20.footprintWidth || 1, h: m.roll20.footprintHeight || 1 },
+        from: m.physical.state === 'ON_TABLE' ? { gridX: m.physical.gridX, gridY: m.physical.gridY } : null,
+      });
+    }
+    return signals;
+  }
+  function pushSignals(state, force = false) {
+    const signals = tableSignals(state);
+    const json = JSON.stringify(signals);
+    if (!force && json === lastSignals) return;
+    lastSignals = json;
+    toActive('table', { type: 'TABLE_SIGNALS', signals });
+  }
+  function pushState() {
+    const state = snapshot();
+    broadcastUi(state);
+    pushSignals(state);
+  }
 
   function assertTableSafe() {
     if (active('table') && active('table').isGm) {
@@ -119,6 +145,7 @@ function createHub({ log = console.log } = {}) {
         ws.isGm = message.isGm === true;
         bridges[message.role] = bridges[message.role].filter((b) => b !== ws).concat(ws);
         record({ event: 'BRIDGE_CONNECTED', role: message.role, version: message.version, tabs: bridges[message.role].length });
+        if (message.role === 'table') pushSignals(snapshot(), true);
         break;
       case 'PAGE_STATE':
         if (ws.role === 'gm') engine.setPage(message);
