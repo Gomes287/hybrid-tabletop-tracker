@@ -39,3 +39,17 @@ npm run app
 - Not yet packaged as a `.app`; not yet signed/notarized.
 - Second display / projector fullscreen not yet tested on real hardware.
 - Roll20 internal APIs remain an unofficial dependency (see official-path notes).
+
+## Packaging (macOS)
+```bash
+npm run package:mac   # -> dist/Mellon.app (double-click to open)
+```
+Manual Electron distribution (no electron-builder): copies the local
+`Electron.app`, puts the app code in `Contents/Resources/app`, sets name,
+bundle id and icon, and signs ad hoc for this Mac. Not notarized: to run on
+another Mac it needs a Developer ID signature, or right-click → Open.
+
+Profile: `~/Library/Application Support/Mellon` (logins, campaign,
+`mellon-data/bindings.json`). On first run the spike's `Electron` profile is
+migrated, so logins carry over. Validated 2026-12-12: the packaged app opened
+with both logins kept and connected GM + table with zero clicks.

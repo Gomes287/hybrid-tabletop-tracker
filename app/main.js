@@ -9,7 +9,34 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, screen, session, shell } = require('electron');
+
+// Stable identity: dev runs and the packaged Mellon.app share one profile
+// (~/Library/Application Support/Mellon), so logins survive packaging.
+app.setName('Mellon');
+migrateSpikeProfile();
+process.env.MELLON_DATA_DIR ||= path.join(app.getPath('userData'), 'mellon-data');
 const { start, buildUserscript } = require('../mellon/server');
+
+// The spike ran under the default "Electron" profile: copy its logins and
+// campaign once so the user does not have to log in again.
+function migrateSpikeProfile() {
+  const dest = app.getPath('userData');
+  const devData = path.join(__dirname, '..', 'mellon-data');
+  if (!fs.existsSync(path.join(dest, 'mellon-data')) && fs.existsSync(devData)) {
+    try { fs.cpSync(devData, path.join(dest, 'mellon-data'), { recursive: true }); } catch {}
+  }
+  const src = path.join(app.getPath('appData'), 'Electron');
+  if (fs.existsSync(path.join(dest, 'mellon-app.json'))) return;
+  if (!fs.existsSync(path.join(src, 'mellon-app.json'))) return;
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const item of ['Partitions', 'mellon-app.json']) {
+      fs.cpSync(path.join(src, item), path.join(dest, item), { recursive: true });
+    }
+  } catch (error) {
+    console.log('[APP] profile migration failed', error.message);
+  }
+}
 
 const PORT = 8765;
 const ROLL20_HOME = 'https://app.roll20.net/campaigns/search';
@@ -17,9 +44,9 @@ const log = (...a) => console.log('[APP]', ...a);
 
 // Present as plain Chrome: the default UA advertises "Electron/x.y" and the
 // app name, which bot filters may treat differently.
+// Keep only the standard browser tokens (Mozilla, AppleWebKit, Chrome, Safari).
 const CHROME_UA = app.userAgentFallback
-  .replace(/\sElectron\/\S+/, '')
-  .split(` ${app.getName()}/${app.getVersion()}`).join('');
+  .replace(/\s(?!AppleWebKit\/|Chrome\/|Safari\/)[\w.-]+\/\S+/g, '');
 app.userAgentFallback = CHROME_UA;
 
 // Remembers the last campaign so the next launch goes straight into it.
