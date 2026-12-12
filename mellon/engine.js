@@ -142,7 +142,7 @@ class MellonEngine {
 
   // ------------------------------------------------------------ Roll20 side
 
-  setPage({ pageId, effectiveCellSize }) {
+  setPage({ pageId, effectiveCellSize, name }) {
     requireId(pageId, 'pageId');
     if (!Number.isFinite(effectiveCellSize) || effectiveCellSize <= 0) {
       throw new MellonError('INVALID_CELL_SIZE', 'effectiveCellSize must be positive');
@@ -150,7 +150,7 @@ class MellonEngine {
     const changed = !this.page ||
       this.page.pageId !== pageId ||
       this.page.effectiveCellSize !== effectiveCellSize;
-    this.page = { pageId, effectiveCellSize };
+    this.page = { pageId, effectiveCellSize, name: typeof name === 'string' ? name : null };
     if (changed) {
       this.onEvent({ type: 'PAGE', page: { ...this.page } });
       for (const mini of this.miniatures.values()) this.emit('STATUS', mini);
