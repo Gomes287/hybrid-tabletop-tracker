@@ -18,6 +18,14 @@ Película: em cima / embaixo do vidro? ______  Altura do iPhone: ______
 | | branca | | | |
 | | mapa colorido | | | |
 
+**12/12/2026, primeira foto real** (iPhone por cabo como câmera do Mac,
+1920 × 1080, 30 fps; mapa claro do Mellon projetado; marcadores 01, 02, 03):
+- Leitura direta: **0 de 3**. Os marcadores têm ≈ 95 px de lado (sobra
+  tamanho), mas saem borrados e com pouco contraste através da película.
+- Com o borrão desfeito por software (`visao/leitor.py`): **3 de 3** na mesma
+  foto, ≈ 78 ms por quadro. Em 40 variações simuladas dessa foto: ID 03 40/40,
+  ID 02 37/40, ID 01 27/40. Falta confirmar ao vivo.
+
 ## Teste 3: caixa montada e calibrada
 | Data | Calço | Largura da imagem projetada | Régua 4×4 confere? | Observações |
 |---|---|---|---|---|

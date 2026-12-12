@@ -8,7 +8,8 @@ Só use --espelhar se o próprio app da câmera entregar a imagem espelhada
 (modo "selfie"). Imagem espelhada faz o ArUco errar: numa folha espelhada,
 3 marcadores foram lidos com IDs falsos.
 
-Mostra na tela, para cada marcador: ID e tamanho em pixels (lado médio).
+Mostra na tela, para cada marcador: ID, em quantos % dos últimos 30 quadros
+ele foi lido e o tamanho em pixels (lado médio).
 Abaixo de uns 20 px a leitura fica instável.
 
 Uso:
@@ -22,10 +23,13 @@ import os
 import subprocess
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from leitor import Leitor
 
 
 RECONECTA_S = 8  # sem imagem por esse tempo: abre a câmera de novo
@@ -78,10 +82,8 @@ def main():
             "iPhone, espere 10 s e tente de novo." if fonte == "iphone"
             else f"Não abriu a câmera: {fonte}")
 
-    params = cv2.aruco.DetectorParameters()
-    params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-    detector = cv2.aruco.ArucoDetector(
-        cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), params)
+    leitor = Leitor()
+    historico = deque(maxlen=30)  # leituras dos últimos quadros
 
     fotos = Path(__file__).resolve().parent / "fotos"
     t0, frames = time.time(), 0
@@ -115,24 +117,31 @@ def main():
         if espelhar:
             frame = cv2.flip(frame, 1)
 
-        cinza = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        corners, ids, _ = detector.detectMarkers(cinza)
+        original = frame.copy()
+        achados = leitor.ler(frame)
+        historico.append(set(achados))
         linhas = []
-        if ids is not None:
-            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-            for c, i in sorted(zip(corners, ids.flatten()),
-                               key=lambda p: p[1]):
-                pts = c[0]
-                lado = np.mean([np.linalg.norm(pts[k] - pts[(k + 1) % 4])
-                                for k in range(4)])
-                linhas.append(f"ID {i:02d}  lado {lado:4.0f} px")
+        for i in sorted(set().union(*historico)):
+            vezes = 100 * sum(i in h for h in historico) / len(historico)
+            lado = ""
+            if i in achados:
+                pts = achados[i]
+                cv2.polylines(frame, [pts.round().astype(np.int32)], True,
+                              (0, 255, 0), 3)
+                cv2.putText(frame, f"{i:02d}",
+                            tuple(int(v) for v in pts.min(0) - 8),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 3)
+                lado = np.mean(np.linalg.norm(
+                    pts - np.roll(pts, 1, axis=0), axis=1))
+                lado = f"  lado {lado:3.0f} px"
+            linhas.append(f"ID {i:02d}  lido {vezes:3.0f}%{lado}")
 
         frames += 1
         if time.time() - t0 >= 1:
             fps, frames, t0 = frames / (time.time() - t0), 0, time.time()
 
         topo = [f"{'ESPELHADO' if espelhar else 'normal'}  "
-                f"{fps:4.1f} fps  marcadores: {len(linhas)}"] + linhas
+                f"{fps:4.1f} fps  marcadores: {len(achados)}"] + linhas
         cv2.rectangle(frame, (8, 8), (330, 30 + 22 * len(topo)), (0, 0, 0), -1)
         for k, txt in enumerate(topo):
             cv2.putText(frame, txt, (16, 32 + 22 * k),
@@ -146,6 +155,8 @@ def main():
             fotos.mkdir(exist_ok=True)
             nome = fotos / time.strftime("teste_%Y%m%d_%H%M%S.jpg")
             cv2.imwrite(str(nome), frame)
+            cv2.imwrite(str(nome.with_stem(nome.stem + "_original")),
+                        original)
             print("foto:", nome)
 
     if cap is not None:
