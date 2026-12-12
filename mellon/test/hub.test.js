@@ -249,3 +249,32 @@ test('PLACE_TABLE converts a physical table cell through the table view origin',
   ui.sendJson({ type: 'PLACE_TABLE', miniatureId: 'mini-pt', col: 13, row: 0 });
   assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_TABLE_CELL'));
 });
+
+test('CENTER_TABLE pans the table view so the token is in the middle', async (t) => {
+  const { server, hub } = start({ port: 0 });
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
+  t.after(() => { hub.close(); server.close(); });
+  const gm = await open(`ws://127.0.0.1:${port}/bridge`);
+  const table = await open(`ws://127.0.0.1:${port}/bridge`);
+  const ui = await open(`ws://127.0.0.1:${port}/ui`);
+  t.after(() => { gm.close(); table.close(); ui.close(); });
+  gm.sendJson({ type: 'HELLO', role: 'gm', version: 'test' });
+  gm.sendJson({ type: 'PAGE_STATE', pageId: 'p1', effectiveCellSize: 70 });
+  gm.sendJson({ type: 'TOKENS_SNAPSHOT', pageId: 'p1', tokens: [
+    { id: 'far', name: 'Far', layer: 'objects', pageId: 'p1', left: 40 * 70 + 35, top: 20 * 70 + 35, width: 70, height: 70 },
+  ] });
+  table.sendJson({ type: 'HELLO', role: 'table', version: 'test', isGm: false });
+  table.sendJson({ type: 'VIEWPORT_STATE', pageId: 'p1', effectiveCellSize: 70, observedXCells: 10, observedYCells: 5 });
+  table.sendJson({ type: 'TABLE_DISPLAY', zoom: 1, pxPerCell: 100, pageId: 'p1', origin: { gridX: 10, gridY: 5, cols: 11, rows: 6 } });
+  await ui.next((m) => m.type === 'STATE' && m.calibration.display && m.calibration.display.origin);
+  const before = hub.snapshot().viewport.desired;
+  ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'far' });
+  await table.next((m) => m.type === 'RECONCILE_VIEWPORT');
+  const after = hub.snapshot().viewport.desired;
+  // token cell (40,20) center 40.5,20.5 → origin round(40.5-5.5)=35, round(20.5-3)=18
+  assert.equal(after.xCells - before.xCells, 35 - 10);
+  assert.equal(after.yCells - before.yCells, 18 - 5);
+  ui.sendJson({ type: 'CENTER_TABLE', tokenId: 'nope' });
+  assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'TOKEN_NOT_FOUND'));
+});

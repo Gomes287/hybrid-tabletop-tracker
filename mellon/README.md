@@ -169,3 +169,9 @@ the window's top-left corner is a Roll20 cell corner, and reports
 Validated live 2026-12-12 (335 mm, 1 in, 1110 px window → 84.16 px cells):
 cell (0,0) top-left at screen (0.03, −0.42); cell (12,2) at (1009.96, 167.90)
 vs expected (1009.92, 168.32).
+
+## Center the table on a token
+`CENTER_TABLE {tokenId}` pans the table view (via the desired viewport and
+RECONCILE_VIEWPORT) so the token's center sits mid-projection:
+origin = round(tokenCenterCells − cols/2, rows/2). Panel: ◎ per miniature and a
+token picker under "Câmera da mesa".

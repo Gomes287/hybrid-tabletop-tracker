@@ -78,6 +78,7 @@
       </div>
       <div class="dim small">Move o mapa projetado na mesa. ⟲ corrige se sair do lugar.</div>
     </div>
+    <div class="row"><select id="centerSel" title="Token para centralizar"></select><button class="small" id="centerBtn">◎ Centralizar</button></div>
   </section>
 
   <!-- MINIATURAS -->
@@ -197,8 +198,9 @@
     for (const m of state.miniatures) {
       const el = document.createElement('div'); el.className = 'mini';
       const where = m.physical.state === 'ON_TABLE' ? `casa ${m.physical.gridX}, ${m.physical.gridY}` : (m.physical.state === 'LIFTED' ? 'na mão' : 'fora da mesa');
-      el.innerHTML = `<div class="name"><b>${esc(m.tokenName || 'Token sem nome')}</b><span class="dim small">${esc(m.id)} · ${where}</span></div><span class="status s-${m.sync}">${SYNC[m.sync] || m.sync}</span><button class="small" title="Desvincular">✕</button>`;
-      el.querySelector('button').onclick = () => send({ type: 'UNBIND', miniatureId: m.id });
+      el.innerHTML = `<div class="name"><b>${esc(m.tokenName || 'Token sem nome')}</b><span class="dim small">${esc(m.id)} · ${where}</span></div><span class="status s-${m.sync}">${SYNC[m.sync] || m.sync}</span><button class="small" data-center title="Centralizar a mesa neste token">◎</button><button class="small" data-x title="Desvincular">✕</button>`;
+      el.querySelector('[data-x]').onclick = () => send({ type: 'UNBIND', miniatureId: m.id });
+      el.querySelector('[data-center]').onclick = () => send({ type: 'CENTER_TABLE', tokenId: m.tokenId });
       $('minis').appendChild(el);
     }
   }
@@ -253,8 +255,19 @@
     if (!chose) setView(setupDone() ? 'vGame' : 'vSetup');
     if (chose && view === 'vSetup' && setupDone() && !render.wasDone) setView('vGame');
     render.wasDone = setupDone();
-    renderGame(); renderMinis(); renderSetup(); renderCalib();
+    renderGame(); renderMinis(); renderSetup(); renderCalib(); renderCenter();
   }
+
+  function renderCenter() {
+    const sel = $('centerSel'); if (!state || document.activeElement === sel) return;
+    const prev = sel.value;
+    const toks = state.tokens.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    sel.innerHTML = toks.length ? '' : '<option value="">Nenhum token na página</option>';
+    for (const t of toks) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name || 'Token sem nome'; sel.appendChild(o); }
+    if (prev && toks.some((t) => t.id === prev)) sel.value = prev;
+    $('centerBtn').disabled = !toks.length;
+  }
+  $('centerBtn').onclick = () => { if ($('centerSel').value) send({ type: 'CENTER_TABLE', tokenId: $('centerSel').value }); };
 
   document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => { chose = true; setView(b.dataset.view); }; });
   $('sim').onclick = () => (app && app.openSimulator ? app.openSimulator() : window.open('/simulator', 'mellon-sim'));

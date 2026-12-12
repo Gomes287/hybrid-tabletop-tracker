@@ -277,6 +277,22 @@ function createHub({ log = console.log } = {}) {
         break;
       }
       case 'VIEWPORT_RESTORE': reconcileViewport(); break;
+      case 'CENTER_TABLE': {
+        // Pan the table view so the token sits in the middle of the projection.
+        assertTableSafe();
+        const o = tableDisplay && tableDisplay.origin;
+        if (!o) throw new MellonError('NO_TABLE_ORIGIN', 'table view is not calibrated/connected yet');
+        const st = engine.getState();
+        const token = st.tokens.find((t) => t.id === message.tokenId);
+        const cell = st.page && st.page.effectiveCellSize;
+        if (!token || !cell) throw new MellonError('TOKEN_NOT_FOUND', 'token not on the current page');
+        const gx = Math.round(Number(token.left) / cell - o.cols / 2);
+        const gy = Math.round(Number(token.top) / cell - o.rows / 2);
+        if (gx === o.gridX && gy === o.gridY) break;
+        viewport.panViewport(gx - o.gridX, gy - o.gridY);
+        reconcileViewport();
+        break;
+      }
       case 'SET_CALIBRATION': {
         const next = { ...calibration };
         for (const k of ['tableWidthMm', 'cellMm', 'correction']) if (message[k] !== undefined) next[k] = Number(message[k]);
