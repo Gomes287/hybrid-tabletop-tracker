@@ -18,6 +18,7 @@ Uso:
 Teclas: Q sai, S salva uma foto em hardware/visao/fotos/.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -27,7 +28,8 @@ import cv2
 import numpy as np
 
 
-ESPERA_S = 15  # o iPhone pode demorar a mandar o primeiro quadro
+RECONECTA_S = 8  # sem imagem por esse tempo: abre a câmera de novo
+DESISTE_S = 60
 
 
 def indice_iphone():
@@ -40,8 +42,21 @@ def indice_iphone():
         if "iphone" in (c.get("_name", "")
                         + c.get("spcamera_model-id", "")).lower():
             return i
-    raise SystemExit("O Mac não está vendo o iPhone. Confira o cabo, "
-                     "bloqueie o iPhone, espere 10 s e tente de novo.")
+    return None
+
+
+def abrir(fonte):
+    """Abre a câmera; None se ela não estiver disponível agora."""
+    if fonte == "iphone":
+        fonte = indice_iphone()  # o índice muda quando câmeras entram e saem
+        if fonte is None:
+            return None
+    cap = cv2.VideoCapture(fonte, cv2.CAP_FFMPEG) if isinstance(fonte, str) \
+        else cv2.VideoCapture(fonte)
+    if cap.isOpened():
+        return cap
+    cap.release()
+    return None
 
 
 def main():
@@ -49,14 +64,19 @@ def main():
     espelhar = "--espelhar" in sys.argv
     fonte = args[0] if args else "rtsp://192.168.10.107:8554/live"
     if fonte.lower() == "iphone":
-        fonte = indice_iphone()
-        print(f"iPhone encontrado (câmera {fonte}).")
-    fonte = int(fonte) if str(fonte).isdigit() else fonte
+        fonte = "iphone"
+    elif fonte.isdigit():
+        fonte = int(fonte)
 
-    cap = cv2.VideoCapture(fonte, cv2.CAP_FFMPEG) if isinstance(fonte, str) \
-        else cv2.VideoCapture(fonte)
-    if not cap.isOpened():
-        raise SystemExit(f"Não abriu a câmera: {fonte}")
+    # Mantém o Mac e a tela acordados: dormindo, ele solta o iPhone.
+    subprocess.Popen(["caffeinate", "-di", "-w", str(os.getpid())])
+
+    cap = abrir(fonte)
+    if cap is None:
+        raise SystemExit(
+            "O Mac não está vendo o iPhone. Confira o cabo, bloqueie o "
+            "iPhone, espere 10 s e tente de novo." if fonte == "iphone"
+            else f"Não abriu a câmera: {fonte}")
 
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
@@ -67,15 +87,25 @@ def main():
     t0, frames = time.time(), 0
     fps = 0.0
     print("Esperando a imagem da câmera...")
-    ultimo_ok, comecou = time.time(), False
+    ultimo_ok = tentativa = time.time()
+    comecou = False
 
     while True:
-        ok, frame = cap.read()
+        ok, frame = cap.read() if cap is not None else (False, None)
         if not ok:
-            if time.time() - ultimo_ok > ESPERA_S:
-                print(f"A câmera ficou {ESPERA_S} s sem mandar imagem.")
+            agora = time.time()
+            if agora - ultimo_ok > DESISTE_S:
+                print(f"A câmera ficou {DESISTE_S} s sem mandar imagem.")
                 break
-            time.sleep(0.05)
+            if agora - max(ultimo_ok, tentativa) > RECONECTA_S:
+                print("Sem imagem. Reconectando a câmera...")
+                if cap is not None:
+                    cap.release()
+                cap = abrir(fonte)
+                tentativa = time.time()
+                comecou = False
+            if cv2.waitKey(50) & 0xFF == ord("q"):
+                break
             continue
         ultimo_ok = time.time()
         if not comecou:
@@ -118,7 +148,8 @@ def main():
             cv2.imwrite(str(nome), frame)
             print("foto:", nome)
 
-    cap.release()
+    if cap is not None:
+        cap.release()
     cv2.destroyAllWindows()
 
 
