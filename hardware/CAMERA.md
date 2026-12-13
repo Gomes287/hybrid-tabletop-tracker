@@ -57,3 +57,21 @@ marcadores projetados, e seria preciso outro jeito de calibrar.
   <https://docs.waveshare.com/IMX415-8MP-USB-Camera-A>
 - e-con e-CAM82_USB: <https://e-consystems.com/usb-cameras/sony-imx415-4k-usb-camera.asp>
 - DFRobot IMX415: <https://www.dfrobot.com/product-3133.html>
+
+## Onde comprar (pesquisa de 13/12/2026; preços mudam)
+| Opção | Onde | Preço visto | Encaixe nos requisitos |
+|---|---|---|---|
+| **ELP 4K IMX415 USB, lente 3,6 mm** (opções de 2,1 a 25 mm) | AliExpress | ~US$ 113 | **O melhor encaixe**: 4K, 3,6 mm dá ~75° no sensor 1/2.8". Conferir se a lente é de rosca (M12) |
+| ELP 4K IMX415 autofoco, lente 85° "sem distorção" | AliExpress | ~US$ 125 | Campo bom; o foco automático precisa poder ser travado |
+| Arducam 12MP USB, M12 foco manual (vem com 110°) | Magalu (compra internacional) ~R$ 576; RobotShop ~US$ 76; eBay ~US$ 89 | | Bom, mas exige trocar a lente por uma M12 de ~4 mm |
+| Jogo de lentes M12 "sem distorção" (2,1 a 6 mm, 12 peças) | AliExpress | barato | Permite testar vários campos de visão com o mesmo módulo |
+
+Nenhuma loja nacional com estoque desses módulos foi encontrada; o caminho
+prático é AliExpress ou compra internacional no Magalu/Mercado Livre.
+
+Fontes: <https://www.aliexpress.us/item/3256801329151708.html>,
+<https://www.aliexpress.us/item/2255800647176307.html>,
+<https://www.aliexpress.us/item/3256805119827455.html>,
+<https://www.robotshop.com/products/4k-usb-camera-12mp-m12-lens-1-23in-3840x3032-windows-linux-macos-android>,
+<https://www.ebay.com/itm/405991912124>,
+<https://m.magazineluiza.com.br/busca/modulo+camera+raspberry+pi/>
