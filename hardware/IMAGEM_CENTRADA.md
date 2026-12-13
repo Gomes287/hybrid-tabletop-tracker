@@ -113,3 +113,23 @@ Fontes: <https://www.playtix.com.br/loja/pelicula-de-retroprojec-o-invertida-dua
 <https://www.playtix.com.br/pelicula-projecao-invertida-para-vitrine/>,
 <https://www.globalprojetores.com.br/pelicula-film-retro-projecao-bobina-altura-152-0-cm>,
 <https://lista.mercadolivre.com.br/adesivo-de-retroproje%C3%A7%C3%A3o-vikuiti-pelicula-de-proje%C3%A7%C3%A3o-3m>
+
+## Linha Magcubic (fabricante do HY300) comparada para a mesa (13/12/2026)
+Fonte: ProjectorCentral (20 modelos). Imagem calculada para a lente a 61 cm
+do vidro; o brilho é relativo ao protótipo atual (HY300 com 45 × 25 cm = 1,0).
+Os lúmens são do fabricante e servem só para comparar.
+
+| Modelo | Resolução | Lúmens | Throw | Imagem a 61 cm | Brilho relativo | Distância mínima de catálogo | Preço (EUA) |
+|---|---|---|---|---|---|---|---|
+| HY300 (atual) | 720p | ~200 | 1,35 (medido) | 45 cm | 1,0 | — | — |
+| HY300 Ultra / X | 720p | 260 / 200 | 0,80 | 76 cm | ~0,45 | 70 cm ⚠ | US$ 65 / 46 |
+| HY300F | 720p | 300 | 0,90 | 68 cm | ~0,6 | 70 cm ⚠ | US$ 36 |
+| HY310X | **1080p** | 420 | 0,80 | 76 cm | ~0,7 | 107 cm ⚠⚠ | US$ 119 |
+| HY320 NTV | 1080p | 500 | 1,10 | 55 cm | ~1,7 | 73 cm ⚠ | US$ 110 |
+| X7 | 1080p | 1000 | 1,00 | 61 cm | ~2,7 | 91 cm ⚠ | US$ 285 |
+| **HY450** | **1080p** | **900** | **0,60** | **~1,0 m** | **~0,9** | 100 cm ⚠⚠ | US$ 130 |
+
+⚠ = o catálogo diz que ele não foca tão perto. O HY300 atual já focou mais
+perto do que o catálogo sugere, mas isso precisa ser testado em cada modelo.
+O HY450 tem "auto offset" e pode não ser centrado; também precisa ser testado.
+Nenhum Magcubic tem lens shift óptico.
