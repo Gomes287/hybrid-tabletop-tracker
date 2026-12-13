@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -313,6 +313,44 @@
     label.textContent = ruler.label || '';
   }
 
+  // Reinforced grid, table window only: Roll20's own thin grid is hard to see
+  // when projected. A light line over a dark one shows on any map. Level 0 = off.
+  const GRID_STYLES = [null,
+    { light: 0.02, dark: 0.05, lightAlpha: 0.5, darkAlpha: 0.4 },
+    { light: 0.03, dark: 0.08, lightAlpha: 0.8, darkAlpha: 0.6 },
+    { light: 0.045, dark: 0.11, lightAlpha: 1, darkAlpha: 0.8 }];
+  function renderGrid(win, level, cellSize) {
+    const doc = win.document;
+    let svg = doc.getElementById('mellon-grid');
+    const style = GRID_STYLES[level];
+    if (!style || !cellSize) { if (svg) svg.remove(); return; }
+    // Lines come from Roll20's real camera, so they sit on its own grid.
+    const p = pageToScreen(win, 0, 0);
+    const step = cellSize * p.scale;
+    if (!(step >= 8)) { if (svg) svg.remove(); return; }
+    const W = win.innerWidth, H = win.innerHeight;
+    const key = [level, step.toFixed(3), p.x.toFixed(1), p.y.toFixed(1), W, H].join('|');
+    if (svg && svg.getAttribute('data-key') === key) return;
+    if (svg) svg.remove();
+    svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.id = 'mellon-grid';
+    svg.setAttribute('data-key', key);
+    svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483645');
+    let d = '';
+    for (let i = Math.ceil(-p.x / step - 1e-6); p.x + i * step <= W + 0.5; i++) d += `M${(p.x + i * step).toFixed(2)} 0V${H}`;
+    for (let i = Math.ceil(-p.y / step - 1e-6); p.y + i * step <= H + 0.5; i++) d += `M0 ${(p.y + i * step).toFixed(2)}H${W}`;
+    for (const [color, width, alpha] of [['#000', style.dark, style.darkAlpha], ['#fff', style.light, style.lightAlpha]]) {
+      const path = doc.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-opacity', alpha);
+      path.setAttribute('stroke-width', Math.max(1, width * step).toFixed(2));
+      svg.appendChild(path);
+    }
+    doc.body.appendChild(svg);
+  }
+
   // Full-screen white page with fiducial markers for the camera under the
   // glass. x, y and size are fractions of the window WIDTH (both axes), so the
   // camera side needs no pixel sizes. bits: rows of '0' (black) / '1' (white).
@@ -513,6 +551,7 @@
         if (role === 'table' && message.type === 'TABLE_SCALE') {
           state.pxPerCell = Number(message.pxPerCell) > 0 ? Number(message.pxPerCell) : null;
           state.ruler = message.ruler || null;
+          state.grid = Number(message.grid) || 0;
           return enforceDisplay(true);
         }
         if (role === 'table' && message.type === 'TABLE_MARKERS') {
@@ -570,9 +609,14 @@
         }
         if (report) send({ type: 'TABLE_DISPLAY', zoom, origin, pageId: state.pageId, pxPerCell: state.pxPerCell || null, screenWidth: win.innerWidth, screenHeight: win.innerHeight });
         renderRuler(win, state.ruler, state.pxPerCell);
+        drawGrid();
       } catch (e) {
         if (report) sendError(e);
       }
+    }
+
+    function drawGrid() {
+      try { renderGrid(win, win.is_gm === true ? 0 : state.grid, state.cellSize); } catch (e) { /* camera not ready: next tick */ }
     }
 
     function drawSignals() {
@@ -584,6 +628,7 @@
       clearInterval(state.signalTimer);
       state.signals = [];
       drawSignals();
+      if (role === 'table') { state.grid = 0; drawGrid(); }
       clearTimeout(state.reconnectTimer);
       clearInterval(state.pollTimer);
       for (const c of state.pendingCommands.values()) clearTimeout(c.cleanup);
@@ -595,7 +640,7 @@
 
     state.pollTimer = every(() => { checkPage(false); enforceDisplay(false); }, PAGE_POLL_MS);
     // Keep signals glued to the map while the camera pans or zooms.
-    if (role === 'table') state.signalTimer = every(() => { if (state.signals && state.signals.length) drawSignals(); }, 100);
+    if (role === 'table') state.signalTimer = every(() => { if (state.grid) drawGrid(); if (state.signals && state.signals.length) drawSignals(); }, 100);
     win[BRIDGE_KEY] = { stop, role, version: VERSION, _state: state };
     connect();
     return win[BRIDGE_KEY];
@@ -633,7 +678,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, renderMarkers, zoomForCell,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, renderGrid, renderMarkers, zoomForCell,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });

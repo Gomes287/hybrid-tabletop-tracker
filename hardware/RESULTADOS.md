@@ -87,3 +87,15 @@ cima com uma folha transparente fina sobre ela.
   leituras com IDs falsos. Por isso a imagem da câmera não pode chegar
   espelhada. A câmera de baixo vê a face impressa de frente, então não
   espelha. Só um app em modo "selfie" espelharia.
+
+## 2026-12-12 — Filme autoadesivo e visibilidade da grade
+
+- Filme autoadesivo aplicado no vidro (informado pelo usuário; com bolhas e
+  manchas): 01, 02, 03 e 05 lidas na foto. A 01 ainda aparece borrada.
+- Calibração automática: uma com 8 marcadores (0,09 casa); depois duas
+  recusas (0,11 e 0,12) e sucesso com 9 marcadores (0,05).
+- Teste com a mesa: 6 colocações e 6 retiradas enviadas (peças 03 e 05), em
+  ordem. O usuário relatou que deu tudo certo.
+- Queixa: difícil ver o quadriculado a olho nu. Bridge 1.7.0 desenha uma grade
+  reforçada só na janela da mesa (Preparação → Grade na mesa). Ainda não vista
+  no projetor, nem medido o efeito dela na leitura dos marcadores.

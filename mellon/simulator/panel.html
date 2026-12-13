@@ -104,6 +104,7 @@
     <div class="bind" id="calib">
       <div class="row" style="justify-content:space-between"><span>Largura da imagem na mesa</span><span><input id="cWidth" type="number" min="20" max="500" step="1" style="width:74px"> cm</span></div>
       <div class="row" style="justify-content:space-between;margin-top:6px"><span>Tamanho de cada casa</span><span><input id="cCell" type="number" min="10" max="100" step="0.1" style="width:74px"> mm</span></div>
+      <div class="row" style="justify-content:space-between;margin-top:6px"><span>Grade na mesa</span><select id="cGrid" style="width:auto"><option value="0">Só a do Roll20</option><option value="1">Discreta</option><option value="2">Média</option><option value="3">Forte</option></select></div>
       <div class="dim small" id="cInfo" style="margin-top:8px"></div>
       <div class="row" style="margin-top:10px"><button class="small" id="cSave">Salvar medidas</button><button class="small" id="cRuler">Mostrar régua na mesa</button></div>
       <div id="cAdjust" style="display:none;margin-top:10px">
@@ -239,6 +240,7 @@
     const act = document.activeElement;
     if (act !== $('cWidth')) $('cWidth').value = +(c.tableWidthMm / 10).toFixed(1);
     if (act !== $('cCell')) $('cCell').value = +c.cellMm.toFixed(1);
+    if (act !== $('cGrid')) $('cGrid').value = String(c.grid);
     const sc = c.scale;
     $('cInfo').innerHTML = sc
       ? `Cabem <b>${sc.cellsWide} × ${sc.cellsHigh}</b> casas na mesa.`
@@ -278,6 +280,7 @@
   $('forget').onclick = () => app && app.forgetCampaign();
   $('bind').onclick = () => { const id = $('miniId').value.trim(), tok = $('tokSel').value; if (id && tok) { send({ type: 'BIND', miniatureId: id, tokenId: tok }); $('miniId').blur(); } };
   $('cSave').onclick = () => send({ type: 'SET_CALIBRATION', tableWidthMm: Number($('cWidth').value) * 10, cellMm: Number($('cCell').value) });
+  $('cGrid').onchange = () => { send({ type: 'SET_CALIBRATION', grid: Number($('cGrid').value) }); $('cGrid').blur(); };
   $('cRuler').onclick = () => send({ type: 'SHOW_RULER', show: !(state && state.calibration && state.calibration.ruler) });
   document.querySelectorAll('[data-adj]').forEach((b) => { b.onclick = () => {
     const c = state && state.calibration; if (!c) return;
