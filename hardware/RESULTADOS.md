@@ -99,3 +99,16 @@ cima com uma folha transparente fina sobre ela.
 - Queixa: difícil ver o quadriculado a olho nu. Bridge 1.7.0 desenha uma grade
   reforçada só na janela da mesa (Preparação → Grade na mesa). Ainda não vista
   no projetor, nem medido o efeito dela na leitura dos marcadores.
+
+## 2026-12-13 — Opção 3: peças sobre tela capacitiva (tablet)
+
+Teste com `hardware/toque/` no tablet do Pedro:
+- **Moeda:** só aparece quando alguém encosta o dedo nela. Ao soltar, o
+  toque some.
+- **Papel-alumínio:** o mesmo comportamento.
+- Conclusão: peças **passivas** não são vistas por tela capacitiva quando
+  ninguém as toca. A tela precisa do corpo da pessoa como "terra". A
+  opção 3 **com película capacitiva** está descartada para peças paradas.
+  Sobram, para a opção 3: moldura de toque **infravermelha**, que detecta
+  qualquer objeto que bloqueie a luz (sem identidade), ou bases ativas com
+  eletrônica (complexo).
