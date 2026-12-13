@@ -31,7 +31,7 @@ function loadBindings() {
 // Physical table calibration: one Roll20 cell must measure cellMm on the
 // projected surface, which is tableWidthMm wide across the table window.
 const CALIBRATION_FILE = path.join(DATA_DIR, 'calibration.json');
-const DEFAULT_CALIBRATION = { tableWidthMm: 1000, cellMm: 25.4, correction: 1 };
+const DEFAULT_CALIBRATION = { tableWidthMm: 1000, cellMm: 25.4, correction: 1, grid: 2 };
 function loadCalibration() {
   try { return { ...DEFAULT_CALIBRATION, ...JSON.parse(fs.readFileSync(CALIBRATION_FILE, 'utf8')) }; } catch { return { ...DEFAULT_CALIBRATION }; }
 }
@@ -42,7 +42,8 @@ function saveCalibration(c) {
 function validCalibration(c) {
   return Number.isFinite(c.tableWidthMm) && c.tableWidthMm >= 200 && c.tableWidthMm <= 5000 &&
     Number.isFinite(c.cellMm) && c.cellMm >= 10 && c.cellMm <= 100 &&
-    Number.isFinite(c.correction) && c.correction >= 0.5 && c.correction <= 2;
+    Number.isFinite(c.correction) && c.correction >= 0.5 && c.correction <= 2 &&
+    [0, 1, 2, 3].includes(c.grid); // reinforced grid on the table: 0 off .. 3 strong
 }
 
 function saveBindings(bindings) {
@@ -93,7 +94,7 @@ function createHub({ log = console.log } = {}) {
     const sc = scale();
     if (!sc) return;
     toActive('table', {
-      type: 'TABLE_SCALE', pxPerCell: sc.pxPerCell,
+      type: 'TABLE_SCALE', pxPerCell: sc.pxPerCell, grid: calibration.grid,
       ruler: ruler ? { show: true, cells: 4, label: `Este quadrado deve medir ${sc.rulerCm.toLocaleString('pt-BR')} cm de lado` } : null,
     });
   }
@@ -309,7 +310,7 @@ function createHub({ log = console.log } = {}) {
       }
       case 'SET_CALIBRATION': {
         const next = { ...calibration };
-        for (const k of ['tableWidthMm', 'cellMm', 'correction']) if (message[k] !== undefined) next[k] = Number(message[k]);
+        for (const k of ['tableWidthMm', 'cellMm', 'correction', 'grid']) if (message[k] !== undefined) next[k] = Number(message[k]);
         if (!validCalibration(next)) throw new MellonError('INVALID_CALIBRATION', 'medidas fora do intervalo permitido');
         calibration = next;
         saveCalibration(calibration);

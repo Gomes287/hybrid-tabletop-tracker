@@ -227,3 +227,35 @@ test('screenToPage inverts pageToScreen and alignment snaps the corner to the gr
   assert.ok(Math.abs(c.x - 26 * 80) < 1e-9 && Math.abs(c.y - 15 * 80) < 1e-9);
   assert.equal(alignTableGrid(win, 80).moved, false);
 });
+
+test('reinforced grid follows the Roll20 camera and can be turned off', () => {
+  const { renderGrid, pageToScreen } = require('../bridge/roll20-bridge.js');
+  const byId = new Map();
+  const el = () => ({
+    attrs: {}, children: [],
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
+    appendChild(c) { this.children.push(c); if (c.id) byId.set(c.id, c); }, remove() { byId.delete(this.id); },
+  });
+  const ct = { x: 2000, y: -1500 };
+  const win = {
+    innerWidth: 800, innerHeight: 600,
+    document: { getElementById: (id) => byId.get(id) || null, createElementNS: el, body: el() },
+    Campaign: { engine: {
+      camera: { _orthoLeft: -400, _orthoRight: 400, _orthoTop: 300, _orthoBottom: -300 },
+      cameraTransform: { position: ct }, canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) },
+    } },
+  };
+  const xs = () => [...byId.get('mellon-grid').children[0].attrs.d.matchAll(/M([\d.]+) 0V/g)].map((m) => Number(m[1]));
+  renderGrid(win, 2, 80);
+  // page x=1600 is the left edge, exactly cell 20
+  assert.equal(pageToScreen(win, 1600, 0).x, 0);
+  assert.deepEqual(xs(), [0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800]);
+  const first = byId.get('mellon-grid');
+  renderGrid(win, 2, 80);
+  assert.equal(byId.get('mellon-grid'), first); // unchanged camera: not redrawn
+  ct.x += 10;
+  renderGrid(win, 2, 80);
+  assert.equal(xs()[0], 70);
+  renderGrid(win, 0, 80);
+  assert.equal(byId.has('mellon-grid'), false);
+});
