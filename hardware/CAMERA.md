@@ -32,7 +32,7 @@ Para 4K com ~75° de campo, a lente M12 fica perto de **4 mm** (sensor
 ## Candidatos (pesquisa; nada comprado)
 | Módulo | Sensor | Resolução | Lente | Observação |
 |---|---|---|---|---|
-| Arducam 12MP USB M12 | IMX477 1/2.3" | 3840 × 3032, 4K@30 (um revendedor diz 15) | M12, **foco manual**, vem com 110° | O mais próximo do pedido. Trocar por lente M12 de ~4 mm |
+| Arducam 12MP USB M12 | 12MP 1/2.3" | 3840 × 3032, 4K@30 (um revendedor diz 15) | M12, **foco manual**, vem com 110° | O mais próximo do pedido. Trocar por lente M12 de ~4 mm |
 | Waveshare IMX415 8MP USB (A/B) | IMX415 1/2.8" | 3840 × 2160 | anunciada "sem distorção" | Conferir o campo de visão e se a lente é trocável |
 | e-con e-CAM82_USB | IMX415 | 4K@30, 1080p@60 | foco fixo | Industrial, mais caro |
 | DFRobot IMX415 120° | IMX415 | 4K | foco fixo, 120° | Grande angular demais para nós |
