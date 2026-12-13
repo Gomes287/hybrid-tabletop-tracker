@@ -127,3 +127,8 @@ da imagem (moeda sobre a cruz da tela de ajuste), com o trapézio zerado.
   bem acima do ~1,37 que o catálogo sugere. Pode haver zoom digital ou
   redução de imagem ativa no menu, ou a largura mudou. Medir a largura de
   novo.
+- Medida de novo: A→B = **226 mm** → imagem de **452 mm** a 61 cm.
+  **Throw ratio real do HY300 = 1,35**, igual ao do catálogo (~1,37). O
+  "2,1" vinha da largura antiga de 290 mm, que era de outra montagem.
+  A imagem (452 × 254 mm) é maior que o vidro (335 × 157) e a sobra vai
+  para o teto. Na calibração do Mellon, a largura correta agora é **452 mm**.
