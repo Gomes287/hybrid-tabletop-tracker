@@ -96,3 +96,20 @@ cm, com muito brilho.
   <https://protechprojection.com/products/epson-ultra-short-throw-lens-elplx02s>,
   <https://www.bhphotovideo.com/c/product/1445487-REG/epson_v12h004x02_elplx02_ultra_short_throw.html>,
   <https://www.ebay.com/itm/178508862074>
+
+## Películas de retroprojeção à venda no Brasil (pesquisa de 13/12/2026)
+| Onde | O que | Ganho | Preço | Observação |
+|---|---|---|---|---|
+| Playtix | Amostra A4 "Dual White" | não informado | R$ 25 | sem adesivo próprio; 72% transparente; para vidro/acrílico |
+| Playtix | Película para vitrine, rolo de 1,52 m cortado sob medida | 3,0 a 6,0 (versões) | sob consulta | a melhor pista para ganho alto; pedir amostra |
+| Global Projetores | Nardelli NPR-152, branca, 1,52 m, por metro linear | não informado | — | **descontinuada** |
+| Mercado Livre | "Adesivo de retroprojeção Vikuiti 3M" | não lido (site bloqueou) | — | procurar manualmente |
+
+Próximo passo: pedir à Playtix amostras das versões de ganho alto
+(perguntar o ganho de cada uma e se servem para projetor a ~60 cm, bem
+perpendicular) e testar lado a lado com a película atual no protótipo.
+
+Fontes: <https://www.playtix.com.br/loja/pelicula-de-retroprojec-o-invertida-dualwhite.html>,
+<https://www.playtix.com.br/pelicula-projecao-invertida-para-vitrine/>,
+<https://www.globalprojetores.com.br/pelicula-film-retro-projecao-bobina-altura-152-0-cm>,
+<https://lista.mercadolivre.com.br/adesivo-de-retroproje%C3%A7%C3%A3o-vikuiti-pelicula-de-proje%C3%A7%C3%A3o-3m>
