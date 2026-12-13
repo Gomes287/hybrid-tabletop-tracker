@@ -112,3 +112,18 @@ Teste com `hardware/toque/` no tablet do Pedro:
   Sobram, para a opção 3: moldura de toque **infravermelha**, que detecta
   qualquer objeto que bloqueie a luz (sem identidade), ou bases ativas com
   eletrônica (complexo).
+
+## 2026-12-13 — O HY300 projeta centrado?
+
+Teste do barbante: um barbante com peso, preso embaixo do vidro no centro
+da imagem (moeda sobre a cruz da tela de ajuste), com o trapézio zerado.
+- Distância lente → vidro: **61 cm**.
+- O peso ficou **~2 cm** fora do centro da lente, para o lado de "baixo"
+  da imagem.
+- 2 cm em 61 cm é ~2°, da ordem do erro de deixar a cabeça exatamente reta.
+  O HY300 é **praticamente centrado** (o BenQ curto teria a imagem ~30 cm
+  para o lado).
+- A conferir: com 61 cm e imagem de 290 mm, o throw ratio daria **~2,1**,
+  bem acima do ~1,37 que o catálogo sugere. Pode haver zoom digital ou
+  redução de imagem ativa no menu, ou a largura mudou. Medir a largura de
+  novo.
