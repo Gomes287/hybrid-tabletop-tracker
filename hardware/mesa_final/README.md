@@ -1,4 +1,35 @@
-# Mesa final: rascunho v1
+# Mesa final
+
+## Rascunho v2: "cálice da luz" (atual)
+
+![rascunho v2](rascunho_v2.svg)
+
+Depois do v1, o Pedro achou a mesa feia e desengonçada. Os motivos foram a
+caixa pesada até o chão, os aros largos e a assimetria. Ele escolheu o
+caminho "cálice": o corpo tem a forma do feixe do projetor.
+
+- **Tampo fino** (30 mm) com **aro igual de 120 mm** nos quatro lados:
+  1240 × 802 mm. Filete claro na borda (inspiração "mithril").
+- **De frente é simétrico:** uma haste de 38 cm abre até a largura do vidro,
+  seguindo a luz. Sobra espaço para os joelhos dos dois lados.
+- **De lado, uma face é quase reta.** É onde fica o projetor: o offset
+  dele joga a imagem para um lado e não dá para centralizar sem perder
+  imagem (inclinar pediria ~37° de correção de trapézio).
+  - Os jogadores sentam nos três lados confortáveis.
+  - Sugestão: o mestre no lado reto, um pouco afastado.
+- **Base baixa e pesada** (820 × 700), avançando para o lado dos jogadores,
+  para a mesa não tombar quando alguém se apoiar na borda.
+- A confirmar com o aparelho:
+  - a posição da lente;
+  - o foco a ~50 cm;
+  - a ventilação da haste;
+  - o espaço real para os joelhos no lado reto.
+
+Regenerar: `python3 hardware/mesa_final/gerar_rascunho_v2.py`.
+
+---
+
+# Rascunho v1 (descartado)
 
 ![rascunho](rascunho_v1.svg)
 
