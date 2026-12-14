@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -351,6 +351,75 @@
     doc.body.appendChild(svg);
   }
 
+  // ------------------------------------------------------------ dice rolls
+
+  // Reads one Roll20 chat message element. Returns null if it has no roll.
+  // Two kinds: "/r 1d20" (.rollresult) and character-sheet templates with
+  // inline rolls (.inlinerollresult). Roll20 omits the speaker on a run of
+  // messages from the same person, so the caller passes the last one seen.
+  function readRoll(el, lastBy) {
+    const cls = el.classList;
+    if (!cls || !cls.contains('message')) return null;
+    const byEl = el.querySelector('.by');
+    const by = byEl ? byEl.textContent.replace(/:\s*$/, '').replace(/\s*\(GM\)$/, '').trim() : (lastBy || '');
+    // Never project secrets: whispers and GM rolls stay off the table.
+    if (cls.contains('whisper') || cls.contains('private') || cls.contains('hidden')) return { by, roll: null };
+    const crit = (node) => {
+      const c = node.className || '';
+      if (/critsuccess|fullcrit/.test(c) || node.querySelector('.critsuccess')) return 'success';
+      if (/critfail|fullfail/.test(c) || node.querySelector('.critfail')) return 'fail';
+      return null;
+    };
+    const text = (node) => (node ? node.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (cls.contains('rollresult')) {
+      const total = el.querySelector('.rolled');
+      if (!total) return { by, roll: null };
+      const formulas = el.querySelectorAll('.formula');
+      const label = text(formulas[0]).replace(/^rolling\s+/i, '');
+      return { by, roll: { id: el.dataset.messageid || '', by, label, results: [{ value: text(total), crit: crit(el) }] } };
+    }
+    const template = el.querySelector('[class*="sheet-rolltemplate-"]');
+    if (!template) return { by, roll: null };
+    const box = template.querySelector('.sheet-result') || template;
+    const results = [...box.querySelectorAll('.inlinerollresult')]
+      .filter((r) => !r.closest('.sheet-label'))
+      .slice(0, 3)
+      .map((r) => ({ value: text(r), crit: crit(r) }));
+    if (!results.length) return { by, roll: null };
+    const labelEl = template.querySelector('.sheet-label, .sheet-header, .sheet-title, .sheet-sublabel');
+    const label = text(labelEl).replace(/\s*\(\d+\)$/, '');
+    return { by, roll: { id: el.dataset.messageid || '', by, label, results } };
+  }
+
+  // Cards on the projected table. The table is seen from every side, so each
+  // card is drawn twice: readable from the near edge and, upside down, from
+  // the far edge.
+  function renderRolls(win, rolls) {
+    const doc = win.document;
+    let box = doc.getElementById('mellon-rolls');
+    if (!rolls.length) { if (box) box.remove(); return; }
+    if (!box) {
+      box = doc.createElement('div');
+      box.id = 'mellon-rolls';
+      box.setAttribute('style', 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;font-family:system-ui,sans-serif');
+      doc.body.appendChild(box);
+    }
+    const key = rolls.map((r) => r.id).join(',');
+    if (box.getAttribute('data-key') === key) return;
+    box.setAttribute('data-key', key);
+    while (box.firstChild) box.firstChild.remove();
+    const unit = Math.max(10, Math.min(win.innerWidth, win.innerHeight) / 14);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const color = { success: '#3ddc84', fail: '#ff5c5c' };
+    const cards = rolls.map((r) => `<div style="display:flex;align-items:center;gap:${unit * 0.4}px;background:rgba(10,10,14,.88);border:${Math.max(2, unit * 0.06)}px solid #e8c063;border-radius:${unit * 0.3}px;padding:${unit * 0.2}px ${unit * 0.45}px;color:#fff;max-width:46vw">`
+      + `<div style="min-width:0"><div style="font-size:${unit * 0.42}px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.by)}</div>`
+      + `<div style="font-size:${unit * 0.34}px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.label)}</div></div>`
+      + r.results.map((x) => `<div style="font-size:${unit * 0.95}px;font-weight:800;line-height:1;color:${color[x.crit] || '#fff'}">${esc(x.value)}</div>`).join(`<div style="font-size:${unit * 0.5}px;opacity:.5">|</div>`)
+      + '</div>').join('');
+    const row = (flip) => `<div style="position:absolute;left:0;right:0;${flip ? 'top' : 'bottom'}:${unit * 0.25}px;display:flex;justify-content:center;gap:${unit * 0.3}px;${flip ? 'transform:rotate(180deg)' : ''}">${cards}</div>`;
+    box.innerHTML = row(false) + row(true);
+  }
+
   // Full-screen white page with fiducial markers for the camera under the
   // glass. x, y and size are fractions of the window WIDTH (both axes), so the
   // camera side needs no pixel sizes. bits: rows of '0' (black) / '1' (white).
@@ -615,6 +684,41 @@
       }
     }
 
+    // ---- dice rolls (table role): watch Roll20's chat, project new rolls.
+    const ROLL_SHOW_MS = 9000;
+    const ROLL_MAX = 2;
+    function watchRolls() {
+      const doc = win.document;
+      const chat = doc.getElementById('textchat');
+      if (!chat) return;
+      const messages = chat.querySelectorAll('.message[data-messageid]');
+      if (!state.rollsSeen) {
+        // First look: everything already in the chat is history, never shown.
+        state.rollsSeen = new Set([...messages].map((m) => m.dataset.messageid));
+        state.rolls = [];
+        return;
+      }
+      let lastBy = '';
+      let changed = false;
+      for (const m of messages) {
+        const r = readRoll(m, lastBy);
+        if (r) lastBy = r.by;
+        const id = m.dataset.messageid;
+        if (state.rollsSeen.has(id)) continue;
+        state.rollsSeen.add(id);
+        if (r && r.roll) {
+          state.rolls.push({ ...r.roll, until: Date.now() + ROLL_SHOW_MS });
+          send({ type: 'DICE_ROLL', by: r.roll.by, label: r.roll.label, results: r.roll.results });
+          changed = true;
+        }
+      }
+      const now = Date.now();
+      const keep = state.rolls.filter((r) => r.until > now).slice(-ROLL_MAX);
+      if (keep.length !== state.rolls.length) changed = true;
+      state.rolls = keep;
+      if (changed) renderRolls(win, state.rolls);
+    }
+
     function drawGrid() {
       try { renderGrid(win, win.is_gm === true ? 0 : state.grid, state.cellSize); } catch (e) { /* camera not ready: next tick */ }
     }
@@ -628,7 +732,7 @@
       clearInterval(state.signalTimer);
       state.signals = [];
       drawSignals();
-      if (role === 'table') { state.grid = 0; drawGrid(); }
+      if (role === 'table') { state.grid = 0; drawGrid(); try { renderRolls(win, []); } catch (e) { /* no document */ } }
       clearTimeout(state.reconnectTimer);
       clearInterval(state.pollTimer);
       for (const c of state.pendingCommands.values()) clearTimeout(c.cleanup);
@@ -640,7 +744,7 @@
 
     state.pollTimer = every(() => { checkPage(false); enforceDisplay(false); }, PAGE_POLL_MS);
     // Keep signals glued to the map while the camera pans or zooms.
-    if (role === 'table') state.signalTimer = every(() => { if (state.grid) drawGrid(); if (state.signals && state.signals.length) drawSignals(); }, 100);
+    if (role === 'table') state.signalTimer = every(() => { if (state.grid) drawGrid(); if (role === 'table') { try { watchRolls(); } catch (e) { /* chat not ready */ } } if (state.signals && state.signals.length) drawSignals(); }, 100);
     win[BRIDGE_KEY] = { stop, role, version: VERSION, _state: state };
     connect();
     return win[BRIDGE_KEY];
@@ -678,7 +782,7 @@
   }
 
   return {
-    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, renderGrid, renderMarkers, zoomForCell,
+    VERSION, BridgeError, readPage, tokenSnapshot, observeViewport, reconcileViewport, pageToScreen, screenToPage, alignTableGrid, renderGrid, readRoll, renderRolls, renderMarkers, zoomForCell,
     install, detectRole, isRoll20Ready, autoInstall,
   };
 });

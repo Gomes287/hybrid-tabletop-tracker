@@ -222,6 +222,10 @@ function createHub({ log = console.log } = {}) {
         engine.tokenRemoved(message.tokenId);
         pushState();
         break;
+      case 'DICE_ROLL':
+        if (ws.role !== 'table') return;
+        record({ event: 'DICE_ROLL', by: String(message.by || '').slice(0, 60), label: String(message.label || '').slice(0, 80), results: (Array.isArray(message.results) ? message.results : []).slice(0, 3).map((r) => String(r && r.value).slice(0, 12)) });
+        break;
       case 'TABLE_DISPLAY':
         if (ws.role !== 'table') return;
         tableDisplay = { zoom: message.zoom, pxPerCell: message.pxPerCell, origin: message.origin || null, pageId: message.pageId || null };

@@ -99,3 +99,36 @@ cima com uma folha transparente fina sobre ela.
 - Queixa: difícil ver o quadriculado a olho nu. Bridge 1.7.0 desenha uma grade
   reforçada só na janela da mesa (Preparação → Grade na mesa). Ainda não vista
   no projetor, nem medido o efeito dela na leitura dos marcadores.
+
+## 2026-12-13 — Opção 3: peças sobre tela capacitiva (tablet)
+
+Teste com `hardware/toque/` no tablet do Pedro:
+- **Moeda:** só aparece quando alguém encosta o dedo nela. Ao soltar, o
+  toque some.
+- **Papel-alumínio:** o mesmo comportamento.
+- Conclusão: peças **passivas** não são vistas por tela capacitiva quando
+  ninguém as toca. A tela precisa do corpo da pessoa como "terra". A
+  opção 3 **com película capacitiva** está descartada para peças paradas.
+  Sobram, para a opção 3: moldura de toque **infravermelha**, que detecta
+  qualquer objeto que bloqueie a luz (sem identidade), ou bases ativas com
+  eletrônica (complexo).
+
+## 2026-12-13 — O HY300 projeta centrado?
+
+Teste do barbante: um barbante com peso, preso embaixo do vidro no centro
+da imagem (moeda sobre a cruz da tela de ajuste), com o trapézio zerado.
+- Distância lente → vidro: **61 cm**.
+- O peso ficou **~2 cm** fora do centro da lente, para o lado de "baixo"
+  da imagem.
+- 2 cm em 61 cm é ~2°, da ordem do erro de deixar a cabeça exatamente reta.
+  O HY300 é **praticamente centrado** (o BenQ curto teria a imagem ~30 cm
+  para o lado).
+- A conferir: com 61 cm e imagem de 290 mm, o throw ratio daria **~2,1**,
+  bem acima do ~1,37 que o catálogo sugere. Pode haver zoom digital ou
+  redução de imagem ativa no menu, ou a largura mudou. Medir a largura de
+  novo.
+- Medida de novo: A→B = **226 mm** → imagem de **452 mm** a 61 cm.
+  **Throw ratio real do HY300 = 1,35**, igual ao do catálogo (~1,37). O
+  "2,1" vinha da largura antiga de 290 mm, que era de outra montagem.
+  A imagem (452 × 254 mm) é maior que o vidro (335 × 157) e a sobra vai
+  para o teto. Na calibração do Mellon, a largura correta agora é **452 mm**.

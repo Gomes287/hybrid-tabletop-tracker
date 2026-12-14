@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mellon - teste de toque</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #ddd;
+    font-family: -apple-system, Roboto, Helvetica, sans-serif; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: absolute; inset: 0; }
+  #painel { position: absolute; left: 10px; top: 10px; width: 330px; max-height: calc(100% - 20px);
+    overflow: hidden; background: rgba(0,0,0,.7); border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.45; }
+  #painel b { color: #fff; }
+  #log { margin-top: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 11px; white-space: pre-wrap; }
+  button { font-size: 13px; padding: 6px 10px; margin: 6px 6px 0 0; border-radius: 6px; border: 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="painel">
+  <div><b>Mellon · teste de toque</b></div>
+  <div id="status">Toques agora: 0 · máximo visto: 0</div>
+  <div id="pecas"></div>
+  <div>Agrupar toques a menos de <b id="raioTxt"></b> px
+    <input id="raio" type="range" min="40" max="300" value="130" style="width:120px"></div>
+  <button id="limpar">Limpar registro</button><button id="copiar">Copiar registro</button>
+  <div id="log"></div>
+</div>
+<script>
+// Página de teste: o tablet reconhece bases com pontos condutivos?
+// E continua vendo a peça quando ela fica PARADA?
+const c = document.getElementById('c'), g = c.getContext('2d');
+const toques = new Map();          // id -> {x, y, inicio, ultimoMov}
+const linhas = [];
+let maximo = 0;
+const t0 = performance.now();
+const seg = (t) => ((t - t0) / 1000).toFixed(1);
+const raioEl = document.getElementById('raio');
+
+function registrar(txt) {
+  linhas.unshift(`${seg(performance.now()).padStart(7)} s  ${txt}`);
+  if (linhas.length > 60) linhas.pop();
+  document.getElementById('log').textContent = linhas.join('\n');
+}
+
+function evento(e, tipo) {
+  e.preventDefault();
+  const agora = performance.now();
+  for (const t of e.changedTouches) {
+    if (tipo === 'inicio') {
+      toques.set(t.identifier, { x: t.clientX, y: t.clientY, inicio: agora, ultimoMov: agora });
+      registrar(`+ toque ${t.identifier} em (${t.clientX|0}, ${t.clientY|0})`);
+    } else if (tipo === 'move') {
+      const k = toques.get(t.identifier);
+      if (k) { if (Math.hypot(t.clientX - k.x, t.clientY - k.y) > 2) k.ultimoMov = agora; k.x = t.clientX; k.y = t.clientY; }
+    } else {
+      const k = toques.get(t.identifier);
+      if (k) registrar(`- toque ${t.identifier} sumiu após ${((agora - k.inicio)/1000).toFixed(1)} s` +
+                       ` (parado há ${((agora - k.ultimoMov)/1000).toFixed(1)} s)${tipo === 'cancel' ? ' [cancelado pelo sistema]' : ''}`);
+      toques.delete(t.identifier);
+    }
+  }
+  maximo = Math.max(maximo, toques.size);
+}
+addEventListener('touchstart', e => evento(e, 'inicio'), { passive: false });
+addEventListener('touchmove', e => evento(e, 'move'), { passive: false });
+addEventListener('touchend', e => evento(e, 'fim'), { passive: false });
+addEventListener('touchcancel', e => evento(e, 'cancel'), { passive: false });
+addEventListener('gesturestart', e => e.preventDefault());
+
+// Agrupa toques próximos em "peças" e calcula a assinatura (lados do triângulo).
+function agrupar() {
+  const raio = Number(raioEl.value), lista = [...toques.entries()], grupos = [], usado = new Set();
+  for (const [id, p] of lista) {
+    if (usado.has(id)) continue;
+    const grupo = [[id, p]]; usado.add(id);
+    for (let i = 0; i < grupo.length; i++)
+      for (const [id2, q] of lista)
+        if (!usado.has(id2) && Math.hypot(grupo[i][1].x - q.x, grupo[i][1].y - q.y) < raio) { grupo.push([id2, q]); usado.add(id2); }
+    grupos.push(grupo);
+  }
+  return grupos;
+}
+
+function desenhar() {
+  const W = c.width = innerWidth * devicePixelRatio, H = c.height = innerHeight * devicePixelRatio;
+  c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
+  g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  g.fillStyle = '#111'; g.fillRect(0, 0, innerWidth, innerHeight);
+  const agora = performance.now();
+  const grupos = agrupar(), textos = [];
+  grupos.forEach((grupo, n) => {
+    const cx = grupo.reduce((s, [, p]) => s + p.x, 0) / grupo.length;
+    const cy = grupo.reduce((s, [, p]) => s + p.y, 0) / grupo.length;
+    if (grupo.length > 1) {
+      g.strokeStyle = '#ffd60a'; g.lineWidth = 2; g.beginPath();
+      grupo.forEach(([, p], i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.stroke();
+    }
+    const lados = [];
+    for (let i = 0; i < grupo.length; i++) for (let j = i + 1; j < grupo.length; j++)
+      lados.push(Math.hypot(grupo[i][1].x - grupo[j][1].x, grupo[i][1].y - grupo[j][1].y));
+    lados.sort((a, b) => a - b);
+    const parado = Math.min(...grupo.map(([, p]) => (agora - p.ultimoMov) / 1000));
+    g.fillStyle = '#ffd60a'; g.font = '600 14px sans-serif';
+    g.fillText(`peça ${n + 1}: ${grupo.length} ponto(s)`, cx + 30, cy - 10);
+    textos.push(`Peça ${n + 1}: ${grupo.length} ponto(s) · parada há ${parado.toFixed(0)} s` +
+                (lados.length ? ` · lados ${lados.map(l => l.toFixed(0)).join('/')} px` : ''));
+  });
+  for (const [id, p] of toques) {
+    const tempo = (agora - p.inicio) / 1000;
+    g.strokeStyle = '#4cd964'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, 22, 0, 7); g.stroke();
+    g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.fillText(`${id} · ${tempo.toFixed(0)} s`, p.x + 26, p.y + 14);
+  }
+  document.getElementById('status').textContent = `Toques agora: ${toques.size} · máximo visto: ${maximo}`;
+  document.getElementById('pecas').textContent = textos.join('\n');
+  document.getElementById('pecas').style.whiteSpace = 'pre-wrap';
+  document.getElementById('raioTxt').textContent = raioEl.value;
+  requestAnimationFrame(desenhar);
+}
+document.getElementById('limpar').addEventListener('click', () => { linhas.length = 0; maximo = toques.size; registrar('registro limpo'); });
+document.getElementById('copiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(linhas.slice().reverse().join('\n')); registrar('registro copiado'); }
+  catch { registrar('não foi possível copiar: tire uma foto da tela'); }
+});
+for (const b of document.querySelectorAll('button, input')) b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+registrar(`tela ${innerWidth}×${innerHeight} px, densidade ${devicePixelRatio}`);
+desenhar();
+</script>
+</body>
+</html>
