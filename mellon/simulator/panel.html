@@ -113,6 +113,11 @@
         <div class="dim small" id="cCorr"></div>
       </div>
     </div>
+    <h2>Opções do Roll20 da mesa</h2>
+    <div class="bind">
+      <div class="dim small">Mostra os menus do Roll20 na janela da mesa, para mudar opções da conta da mesa (por exemplo, dados 3D na engrenagem). Esconda de novo ao terminar.</div>
+      <div class="row" style="margin-top:8px"><button class="small" id="tMenu">Mostrar menu do Roll20 na mesa</button></div>
+    </div>
     <div id="forgetBox" class="dim small" style="margin-top:18px">Outra campanha? <button class="small" id="forget">Escolher outra</button></div>
   </section>
   <div id="msg"></div>
@@ -245,6 +250,7 @@
     $('cInfo').innerHTML = sc
       ? `Cabem <b>${sc.cellsWide} × ${sc.cellsHigh}</b> casas na mesa.`
       : 'Aguardando a janela da mesa.';
+    $('tMenu').textContent = c.tableMenu ? 'Esconder menu da mesa' : 'Mostrar menu do Roll20 na mesa';
     $('cRuler').textContent = c.ruler ? 'Esconder régua' : 'Mostrar régua na mesa';
     $('cAdjust').style.display = c.ruler ? '' : 'none';
     const pct = Math.round((c.correction - 1) * 1000) / 10;
@@ -281,6 +287,7 @@
   $('bind').onclick = () => { const id = $('miniId').value.trim(), tok = $('tokSel').value; if (id && tok) { send({ type: 'BIND', miniatureId: id, tokenId: tok }); $('miniId').blur(); } };
   $('cSave').onclick = () => send({ type: 'SET_CALIBRATION', tableWidthMm: Number($('cWidth').value) * 10, cellMm: Number($('cCell').value) });
   $('cGrid').onchange = () => { send({ type: 'SET_CALIBRATION', grid: Number($('cGrid').value) }); $('cGrid').blur(); };
+  $('tMenu').onclick = () => { send({ type: 'SHOW_TABLE_MENU', show: !(state && state.calibration && state.calibration.tableMenu) }); if (app && !(state && state.calibration && state.calibration.tableMenu)) app.show('table'); };
   $('cRuler').onclick = () => send({ type: 'SHOW_RULER', show: !(state && state.calibration && state.calibration.ruler) });
   document.querySelectorAll('[data-adj]').forEach((b) => { b.onclick = () => {
     const c = state && state.calibration; if (!c) return;

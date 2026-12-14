@@ -22,7 +22,7 @@
 })(typeof window === 'undefined' ? null : window, () => {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   const BRIDGE_KEY = '__MellonBridge';
   const SOCKET_URL = 'ws://127.0.0.1:8765/bridge';
   const RECONNECT_DELAY_MS = 2000;
@@ -623,6 +623,10 @@
           state.grid = Number(message.grid) || 0;
           return enforceDisplay(true);
         }
+        if (role === 'table' && message.type === 'TABLE_MENU') {
+          state.menu = Boolean(message.show);
+          return enforceDisplay(true);
+        }
         if (role === 'table' && message.type === 'TABLE_MARKERS') {
           return renderMarkers(win, Array.isArray(message.markers) ? message.markers : []);
         }
@@ -663,6 +667,13 @@
     function enforceDisplay(report) {
       if (role !== 'table' || win.is_gm === true) return;
       try {
+        if (state.menu) {
+          // Roll20's own menus shown so the table account's settings (e.g. 3D
+          // dice) can be changed; the clean view returns when hidden again.
+          const clean = win.document.getElementById('mellon-clean');
+          if (clean) { clean.remove(); report = true; }
+          return;
+        }
         if (applyCleanView(win)) report = true;
         if (syncRenderSize(win)) report = true;
         if (win.innerWidth !== state.screenWidth || win.innerHeight !== state.screenHeight) {

@@ -134,7 +134,7 @@ test('userscript embeds the bridge and auto-installs', async (t) => {
   t.after(() => { hub.close(); server.close(); });
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/mellon.user.js`)).text();
   assert.match(text, /@match\s+https:\/\/app\.roll20\.net\/editor/);
-  assert.match(text, /@version\s+1\.8\.0/);
+  assert.match(text, /@version\s+1\.9\.0/);
   assert.match(text, /MELLON_DEFER = true/);
   assert.match(text, /autoInstall\(window\)/);
 });
@@ -219,6 +219,12 @@ test('table calibration: cell size from table width, persisted, validated', asyn
   assert.ok(await table.next((m) => m.type === 'TABLE_SCALE' && m.grid === 3));
   ui.sendJson({ type: 'SET_CALIBRATION', grid: 9 });
   assert.ok(await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_CALIBRATION'));
+
+  ui.sendJson({ type: 'SHOW_TABLE_MENU', show: true });
+  assert.ok(await table.next((m) => m.type === 'TABLE_MENU' && m.show === true));
+  assert.ok(await ui.next((m) => m.type === 'STATE' && m.calibration.tableMenu === true));
+  ui.sendJson({ type: 'SHOW_TABLE_MENU', show: false });
+  assert.ok(await table.next((m) => m.type === 'TABLE_MENU' && m.show === false));
 
   ui.sendJson({ type: 'SET_CALIBRATION', cellMm: 3 });
   const err = await ui.next((m) => m.type === 'ERROR' && m.code === 'INVALID_CALIBRATION');
