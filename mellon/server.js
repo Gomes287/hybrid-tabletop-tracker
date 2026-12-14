@@ -72,6 +72,7 @@ function createHub({ log = console.log } = {}) {
   let tableScreen = null; // { width, height } CSS px of the table window
   let tableDisplay = null; // last TABLE_DISPLAY from the table bridge
   let ruler = false;
+  let tableMenu = false;
 
   let markersTimer = null;
   function isMarker(m) {
@@ -134,7 +135,7 @@ function createHub({ log = console.log } = {}) {
       tableHasGmPermission: Boolean(active('table') && active('table').isGm),
       viewport: { ...viewport.getStatus(), observedRaw: viewportObserved },
       lastBridgeError,
-      calibration: { ...calibration, ruler, scale: scale(), display: tableDisplay },
+      calibration: { ...calibration, ruler, tableMenu, scale: scale(), display: tableDisplay },
     };
   }
 
@@ -198,6 +199,7 @@ function createHub({ log = console.log } = {}) {
         if (message.role === 'table') {
           if (Number(message.screenWidth) > 0) tableScreen = { width: Number(message.screenWidth), height: Number(message.screenHeight) || 0 };
           pushScale();
+          if (tableMenu) toActive('table', { type: 'TABLE_MENU', show: true });
           pushSignals(snapshot(), true);
         }
         break;
@@ -336,6 +338,10 @@ function createHub({ log = console.log } = {}) {
         markersTimer.unref();
         break;
       }
+      case 'SHOW_TABLE_MENU':
+        tableMenu = Boolean(message.show);
+        if (!toActive('table', { type: 'TABLE_MENU', show: tableMenu }) && tableMenu) { tableMenu = false; throw new MellonError('NO_TABLE_VIEW', 'no Table View bridge connected'); }
+        break;
       case 'SHOW_RULER': ruler = Boolean(message.show); pushScale(); break;
       default: throw new MellonError('INVALID_MESSAGE', `unsupported ${message.type}`);
     }
